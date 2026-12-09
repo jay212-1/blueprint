@@ -35,6 +35,50 @@ pub struct Exchange {
     pub transmitters: Vec<RadioMic>,
     /// The devices of the patch, with their network address if known.
     pub devices: Vec<ExDevice>,
+    /// The song library.
+    pub songs: Vec<ExSong>,
+    /// Setlists; their songs refer to [`Exchange::songs`] by title.
+    pub setlists: Vec<ExSetlist>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ExSong {
+    pub title: String,
+    pub key: String,
+    pub bpm: Option<f64>,
+    /// Seconds.
+    pub duration: Option<f64>,
+    pub lead: String,
+    pub lineup: String,
+    pub light_cue: String,
+    pub sound_cue: String,
+    pub color: String,
+    pub notes: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ExSetlist {
+    pub name: String,
+    pub band: String,
+    pub venue: String,
+    pub date: String,
+    pub entries: Vec<ExEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ExEntry {
+    /// "song", "break", "announcement", "changeover" or "encore".
+    pub kind: String,
+    /// The song's title, or the text of a special entry.
+    pub title: String,
+    /// Seconds (for a song: this entry's length if set, else the song's).
+    pub duration: Option<f64>,
+    /// Into the next entry: "gap", "attacca" or "segue".
+    pub transition: String,
+    pub notes: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -250,6 +294,43 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
             notes: d.notes.clone(),
         })
         .collect();
+    let songs = p
+        .songs
+        .iter()
+        .map(|s| ExSong {
+            title: s.title.clone(),
+            key: s.key.clone(),
+            bpm: s.bpm,
+            duration: s.duration,
+            lead: s.lead.clone(),
+            lineup: s.lineup.clone(),
+            light_cue: s.light_cue.clone(),
+            sound_cue: s.sound_cue.clone(),
+            color: s.color.clone(),
+            notes: s.notes.clone(),
+        })
+        .collect();
+    let setlists = p
+        .setlists
+        .iter()
+        .map(|s| ExSetlist {
+            name: s.name.clone(),
+            band: s.band.clone(),
+            venue: s.venue.clone(),
+            date: s.date.clone(),
+            entries: s
+                .entries
+                .iter()
+                .map(|e| ExEntry {
+                    kind: e.kind.label().to_lowercase(),
+                    title: crate::setlist::entry_title(p, e),
+                    duration: crate::setlist::entry_length(p, e),
+                    transition: format!("{:?}", e.transition).to_lowercase(),
+                    notes: e.notes.clone(),
+                })
+                .collect(),
+        })
+        .collect();
     Exchange {
         format: FORMAT.into(),
         version: VERSION,
@@ -265,6 +346,8 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
         scenes,
         transmitters,
         devices,
+        songs,
+        setlists,
     }
 }
 
@@ -307,6 +390,25 @@ mod tests {
         let other = p.patch.devices.iter().find(|d| d.address.is_empty()).unwrap();
         assert!(!serde_json::to_string(other).unwrap().contains("address"));
         assert!(serde_json::to_string(&p.patch.devices[sb]).unwrap().contains("\"address\":\"192.168.1.31\""));
+    }
+
+    #[test]
+    fn songs_and_setlists_go_out_by_title() {
+        let p = crate::demo::band();
+        let x = export(&p, "Blueprint test");
+        assert_eq!(x.songs.len(), p.songs.len());
+        assert!(!x.setlists.is_empty(), "the band demo has a setlist");
+        let s = &x.setlists[0];
+        assert_eq!(s.entries.len(), p.setlists[0].entries.len());
+        // Every song entry names a song of the library.
+        for e in s.entries.iter().filter(|e| e.kind == "song") {
+            assert!(x.songs.iter().any(|song| song.title == e.title), "{}", e.title);
+        }
+        assert!(s.entries.iter().all(|e| ["gap", "attacca", "segue"].contains(&e.transition.as_str())));
+        assert!(x.songs.iter().any(|s| s.bpm.is_some() && s.duration.is_some()));
+        // Older files have neither.
+        let old = read(r#"{"format":"showtime-exchange","version":1}"#).unwrap();
+        assert!(old.songs.is_empty() && old.setlists.is_empty());
     }
 
     #[test]

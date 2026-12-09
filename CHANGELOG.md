@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- The exchange file carries the song library and the setlists (for Maestro).
+
 ## 1.0.0
 
 - First stable release: the development phase is complete. From here on there are fixes and smaller

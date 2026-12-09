@@ -59,6 +59,22 @@ plan: channel names, the patch, the mic plan per scene and the DCAs. Blueprint w
     "notes": ""
   }],
 
+  // The song library and the setlists. Setlist songs refer to the library by title.
+  "songs": [{
+    "title": "Midnight Train", "key": "E", "bpm": 120.0, "duration": 245.0,   // seconds; bpm and duration may be null
+    "lead": "Ida", "lineup": "Gtr: Max", "light_cue": "12", "sound_cue": "", "color": "blue", "notes": ""
+  }],
+  "setlists": [{
+    "name": "Tour 2027", "band": "", "venue": "", "date": "",
+    "entries": [{
+      "kind": "song",          // song, break, announcement, changeover, encore
+      "title": "Midnight Train",
+      "duration": 245.0,       // seconds or null; a song entry's own length, else the song's
+      "transition": "gap",     // gap, attacca, segue: into the next entry
+      "notes": ""
+    }]
+  }],
+
   // The mic plan, scene by scene.
   "scenes": [{
     "number": "1.1", "title": "Harbour",
@@ -71,6 +87,9 @@ plan: channel names, the patch, the mic plan per scene and the DCAs. Blueprint w
 `status` is `active`, `spare` or `defect`. `b` marks the role's second (B) mic. A scene's `mics`
 lists every transmitter in use in that scene: one entry per role, so a shared transmitter can appear
 twice.
+
+`songs` and `setlists` came later in version 1; older files have none. A special entry's `title`
+is its text ("Thank you, introduce the band").
 
 `devices` came later in version 1; older files have none (empty list). `address` is the
 Address column of the device table.

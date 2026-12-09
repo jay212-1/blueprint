@@ -50,3 +50,4 @@
 - 2026-11-19: Lokale Installation baut mit eigenem Cargo-Profil `local` (ohne LTO, inkrementell): Änderung ~10 s statt ~3,5 min, Versionssprung ~35 s. Releases bleiben bei `release` (thin LTO).
 - 2026-11-21: Lokale Installation baut immer die Release-Version (Wunsch von Jan); das Profil `local` aus 0.2.2 ist wieder entfernt, auch wenn es länger dauert.
 - 2026-11-21: Geräte haben eine optionale Adresse (IP oder Hostname, Spalte „Address“ am Ende der Gerätetabelle). Die Austauschdatei bekommt `devices` (Name, Art, Location, Modell, Adresse, Notizen), Version bleibt 1. Für den Inventar-Import in Pulse, abgestimmt mit Jan.
+- 2026-12-09: Austauschdatei bekommt `songs` und `setlists` (für Maestro); bleibt Version 1, Setlisten verweisen über den Titel auf Songs.
