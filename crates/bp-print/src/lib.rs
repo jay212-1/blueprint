@@ -10,8 +10,8 @@ pub use data::{build, Data};
 
 use std::sync::OnceLock;
 use typst::foundations::{Dict, IntoValue};
-use typst_layout::PagedDocument;
 use typst_as_lib::{TypstEngine, TypstTemplateCollection};
+use typst_layout::PagedDocument;
 
 /// What can be printed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -79,7 +79,10 @@ impl Doc {
 
     /// Landscape unless chosen otherwise.
     pub fn landscape(self) -> bool {
-        matches!(self, Doc::MicPlot | Doc::DcaSheet | Doc::InputList | Doc::OutputList)
+        matches!(
+            self,
+            Doc::MicPlot | Doc::DcaSheet | Doc::InputList | Doc::OutputList
+        )
     }
 
     fn template(self) -> &'static str {
@@ -174,7 +177,9 @@ impl Theme {
     pub fn hint(self, doc: Doc) -> &'static str {
         match (self, doc) {
             (Theme::Stage, Doc::Setlist(_)) => "For the floor: big titles, keys and transitions",
-            (Theme::Technical, Doc::Setlist(_)) => "For FOH and the crew: times, tempo, line-up and cues",
+            (Theme::Technical, Doc::Setlist(_)) => {
+                "For FOH and the crew: times, tempo, line-up and cues"
+            }
             (Theme::Stage, _) => "Big type, high contrast: for the wings and quick changes",
             (Theme::Technical, _) => "Compact, every detail",
             (Theme::Ink, _) => "Black and white, no fills",
@@ -289,8 +294,7 @@ impl Printed {
     }
 
     pub fn pdf(&self) -> Result<Vec<u8>, String> {
-        typst_pdf::pdf(&self.doc, &typst_pdf::PdfOptions::default())
-            .map_err(|e| format!("{e:?}"))
+        typst_pdf::pdf(&self.doc, &typst_pdf::PdfOptions::default()).map_err(|e| format!("{e:?}"))
     }
 
     /// Page `i` as RGBA pixels (`width`, `height`, data) at `pixel_per_pt`.
@@ -340,27 +344,47 @@ pub fn available(p: &bp_core::model::Project) -> Vec<Doc> {
 /// What a production pack holds unless chosen otherwise: everything but
 /// the prints that are cut up (mic cards, labels).
 pub fn default_package(p: &bp_core::model::Project) -> Vec<Doc> {
-    available(p).into_iter().filter(|d| !matches!(d, Doc::MicCards | Doc::Labels)).collect()
+    available(p)
+        .into_iter()
+        .filter(|d| !matches!(d, Doc::MicCards | Doc::Labels))
+        .collect()
 }
 
 /// The name of a print in this project (a setlist's or plan's own name).
 pub fn doc_name(p: &bp_core::model::Project, doc: Doc) -> String {
     let named = match doc {
         Doc::Setlist(id) => p.setlist(id).map(|s| s.name.trim().to_string()),
-        Doc::Plan(id) => p.plan(id).map(|x| if x.name.trim().is_empty() { x.kind.plan_type().label().to_string() } else { x.name.trim().to_string() }),
+        Doc::Plan(id) => p.plan(id).map(|x| {
+            if x.name.trim().is_empty() {
+                x.kind.plan_type().label().to_string()
+            } else {
+                x.name.trim().to_string()
+            }
+        }),
         _ => None,
     };
-    named.filter(|n| !n.is_empty()).unwrap_or_else(|| doc.title().to_string())
+    named
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| doc.title().to_string())
 }
 
 /// A production pack: a cover with the contents, then every print with
 /// its own options, in one document.
-pub fn print_package(p: &bp_core::model::Project, items: &[(Doc, Options)], opts: &Options) -> Result<Printed, String> {
+pub fn print_package(
+    p: &bp_core::model::Project,
+    items: &[(Doc, Options)],
+    opts: &Options,
+) -> Result<Printed, String> {
     let mut parts = Vec::new();
     let mut warnings = Vec::new();
     for (doc, o) in items.iter().filter(|(d, _)| *d != Doc::Package) {
         let printed = print(p, *doc, o).map_err(|e| format!("{}: {e}", doc_name(p, *doc)))?;
-        warnings.extend(printed.warnings.iter().map(|w| format!("{}: {w}", doc_name(p, *doc))));
+        warnings.extend(
+            printed
+                .warnings
+                .iter()
+                .map(|w| format!("{}: {w}", doc_name(p, *doc))),
+        );
         parts.push((*doc, printed));
     }
     // The cover twice: the second time with the page numbers it makes room for.
@@ -373,7 +397,11 @@ pub fn print_package(p: &bp_core::model::Project, items: &[(Doc, Options)], opts
             .map(|(d, pr)| {
                 let first = page;
                 page += pr.pages();
-                let pages = if pr.pages() > 1 { format!("{first}-{}", page - 1) } else { first.to_string() };
+                let pages = if pr.pages() > 1 {
+                    format!("{first}-{}", page - 1)
+                } else {
+                    first.to_string()
+                };
                 serde_json::json!({ "title": doc_name(p, *d), "kind": d.title(), "pages": pages })
             })
             .collect();
@@ -387,23 +415,34 @@ pub fn print_package(p: &bp_core::model::Project, items: &[(Doc, Options)], opts
         cover_pages = n;
     }
     let cover = cover.ok_or("the cover could not be laid out")?;
-    let mut pages: typst::ecow::EcoVec<typst_layout::Page> = cover.doc.pages().iter().cloned().collect();
+    let mut pages: typst::ecow::EcoVec<typst_layout::Page> =
+        cover.doc.pages().iter().cloned().collect();
     for (_, pr) in &parts {
         pages.extend(pr.doc.pages().iter().cloned());
     }
     let info = typst::model::Document::info(&cover.doc).clone();
-    Ok(Printed { doc: PagedDocument::new(pages, info), warnings, fit: None })
+    Ok(Printed {
+        doc: PagedDocument::new(pages, info),
+        warnings,
+        fit: None,
+    })
 }
 
 /// Lay out `doc` for the project.
 pub fn print(p: &bp_core::model::Project, doc: Doc, opts: &Options) -> Result<Printed, String> {
     if doc == Doc::Package {
-        let items: Vec<(Doc, Options)> = default_package(p).into_iter().map(|d| (d, options_for(p, d))).collect();
+        let items: Vec<(Doc, Options)> = default_package(p)
+            .into_iter()
+            .map(|d| (d, options_for(p, d)))
+            .collect();
         return print_package(p, &items, opts);
     }
     let data = build(p, doc, opts);
     let logo = match doc {
-        Doc::Setlist(id) => p.setlist(id).and_then(|s| s.logo_bytes()).filter(|b| is_image(b)),
+        Doc::Setlist(id) => p
+            .setlist(id)
+            .and_then(|s| s.logo_bytes())
+            .filter(|b| is_image(b)),
         _ => None,
     };
     compile_with(doc, &data, logo)
@@ -427,7 +466,10 @@ fn compile_with(doc: Doc, data: &Data, logo: Option<Vec<u8>>) -> Result<Printed,
     let mut inputs = Dict::new();
     inputs.insert("data".into(), json.into_value());
     if let Some(l) = logo {
-        inputs.insert("logo".into(), typst::foundations::Bytes::new(l).into_value());
+        inputs.insert(
+            "logo".into(),
+            typst::foundations::Bytes::new(l).into_value(),
+        );
     }
     let out = engine().compile_with_input::<_, _, PagedDocument>(doc.template(), inputs);
     let mut warnings: Vec<String> = out.warnings.iter().map(|w| w.message.to_string()).collect();
@@ -440,7 +482,11 @@ fn compile_with(doc: Doc, data: &Data, logo: Option<Vec<u8>>) -> Result<Printed,
                         .into(),
                 );
             }
-            Ok(Printed { doc: d, warnings, fit })
+            Ok(Printed {
+                doc: d,
+                warnings,
+                fit,
+            })
         }
         Err(e) => Err(format!("The print layout failed: {e}")),
     }

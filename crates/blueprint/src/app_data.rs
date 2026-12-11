@@ -4,8 +4,8 @@
 use crate::app::App;
 use crate::table::{self, Action, TableView};
 use crate::theme;
-use bp_core::model::Meta;
 use bp_core::grid::{self, Grid};
+use bp_core::model::Meta;
 use bp_core::sheet::Sheet;
 use egui::RichText;
 
@@ -16,9 +16,7 @@ impl App {
     pub(crate) fn production_page(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = self.doc.as_mut() else { return };
         ui.heading("Production");
-        ui.label(
-            RichText::new("Printed in the head and foot of every plan.").color(theme::MUTED),
-        );
+        ui.label(RichText::new("Printed in the head and foot of every plan.").color(theme::MUTED));
         ui.add_space(10.0);
         let meta = doc.project.meta.clone();
         let fields: [(&str, &str, MetaField, bool); 5] = [
@@ -51,7 +49,11 @@ impl App {
                 }
             });
         ui.add_space(24.0);
-        ui.label(RichText::new("FOR THE LIVE TOOLS").small().color(theme::MUTED));
+        ui.label(
+            RichText::new("FOR THE LIVE TOOLS")
+                .small()
+                .color(theme::MUTED),
+        );
         ui.label(
             RichText::new("Channel names, the patch, the mic plan per scene and the DCAs as one exchange file that Show Master and the other Showtime Suite tools can read.")
                 .color(theme::MUTED),
@@ -68,7 +70,11 @@ impl App {
         if !self.dialogs {
             return None;
         }
-        let name = self.doc.as_ref().map(|d| d.title()).unwrap_or_else(|| "Untitled".into());
+        let name = self
+            .doc
+            .as_ref()
+            .map(|d| d.title())
+            .unwrap_or_else(|| "Untitled".into());
         let mut d = rfd::FileDialog::new()
             .set_title("Export exchange file")
             .add_filter("Showtime exchange", &["json"])
@@ -81,9 +87,16 @@ impl App {
 
     /// Write the exchange file. True when written.
     pub fn export_exchange(&mut self, path: &std::path::Path) -> bool {
-        let Some(doc) = self.doc.as_ref() else { return false };
-        let x = bp_core::exchange::export(&doc.project, &format!("Blueprint {}", env!("CARGO_PKG_VERSION")));
-        let r = bp_core::exchange::to_json(&x).and_then(|j| bp_core::project::atomic_write(path, j.as_bytes()).map_err(|e| e.to_string()));
+        let Some(doc) = self.doc.as_ref() else {
+            return false;
+        };
+        let x = bp_core::exchange::export(
+            &doc.project,
+            &format!("Blueprint {}", env!("CARGO_PKG_VERSION")),
+        );
+        let r = bp_core::exchange::to_json(&x).and_then(|j| {
+            bp_core::project::atomic_write(path, j.as_bytes()).map_err(|e| e.to_string())
+        });
         match r {
             Ok(()) => {
                 self.notify(format!("Exported {}", path.display()), false);
@@ -116,7 +129,13 @@ impl App {
 
     /// A grid in the table editor, with Add / Delete buttons where rows can
     /// be added. Edits go through [`App::apply`] (with undo).
-    pub(crate) fn table(&mut self, ui: &mut egui::Ui, grid: &dyn Grid, add: Option<&str>, empty_hint: &str) {
+    pub(crate) fn table(
+        &mut self,
+        ui: &mut egui::Ui,
+        grid: &dyn Grid,
+        add: Option<&str>,
+        empty_hint: &str,
+    ) {
         let Some(doc) = self.doc.as_ref() else { return };
         let key = grid.key();
         let p = &doc.project;
@@ -218,7 +237,9 @@ impl App {
         let mut message = None;
         match action {
             Action::Set { row, col, value } => {
-                let r = doc.edit(&format!("{key}:{row}:{col}"), |p| grid.set(p, row, col, &value));
+                let r = doc.edit(&format!("{key}:{row}:{col}"), |p| {
+                    grid.set(p, row, col, &value)
+                });
                 if let Err(e) = r {
                     message = Some(e);
                 }

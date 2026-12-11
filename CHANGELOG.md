@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- **Fix:** a mistyped desk channel (e.g. 1000000) made printing the labels use up all memory and hang Blueprint. Label strips stop at channel 512; channels beyond the desk are still reported by the patch check.
+- **Fix:** a project file with a huge DCA count is limited to 96 DCAs on load (as in the window).
+- Robustness test: 800 damaged projects (missing entries, extreme numbers) load, check, export and print without a crash; cut-off files are refused.
+- Source formatted with rustfmt.
+
 ## 1.0.1
 
 - The exchange file carries the song library and the setlists (for Maestro).

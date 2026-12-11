@@ -10,6 +10,9 @@
 use crate::model::{Id, Project, TxStatus};
 use crate::time::format_duration;
 use serde::{Deserialize, Serialize};
+
+/// The most DCAs a plan can have (more than any desk offers).
+pub const MAX_DCAS: u32 = 96;
 use std::collections::BTreeMap;
 
 /// Where the capsule sits (suggestions; any text is kept).
@@ -223,7 +226,9 @@ impl MicPlan {
     }
 
     pub fn swap_note(&self, tx: Id, scene: Id) -> Option<&SwapNote> {
-        self.swap_notes.iter().find(|n| n.tx == tx && n.scene == scene)
+        self.swap_notes
+            .iter()
+            .find(|n| n.tx == tx && n.scene == scene)
     }
 
     pub fn swap_note_mut(&mut self, tx: Id, scene: Id) -> &mut SwapNote {
@@ -278,7 +283,8 @@ impl MicPlan {
 
     /// Put `role` on `tx` in `scene` (an exception only where it differs).
     pub fn set_tx_in(&mut self, scene: Id, role: Id, tx: Option<Id>) {
-        self.overrides.retain(|o| !(o.scene == scene && o.role == role));
+        self.overrides
+            .retain(|o| !(o.scene == scene && o.role == role));
         let usual = self.track(role).and_then(|t| t.tx);
         if usual != tx {
             self.overrides.push(MicOverride { scene, role, tx });
@@ -291,7 +297,14 @@ impl MicPlan {
     }
 
     /// Remove references to things that no longer exist.
-    pub fn prune(&mut self, people: &[Id], roles: &[Id], scenes: &[Id], txs: &[Id], capsules: &[Id]) {
+    pub fn prune(
+        &mut self,
+        people: &[Id],
+        roles: &[Id],
+        scenes: &[Id],
+        txs: &[Id],
+        capsules: &[Id],
+    ) {
         let tx_ok = |t: &Option<Id>| t.is_none_or(|t| txs.contains(&t));
         self.tracks.retain(|t| roles.contains(&t.role));
         for t in &mut self.tracks {
@@ -311,9 +324,8 @@ impl MicPlan {
                 f.capsule_b = None;
             }
         }
-        self.overrides.retain(|o| {
-            scenes.contains(&o.scene) && roles.contains(&o.role) && tx_ok(&o.tx)
-        });
+        self.overrides
+            .retain(|o| scenes.contains(&o.scene) && roles.contains(&o.role) && tx_ok(&o.tx));
         self.swap_notes
             .retain(|n| txs.contains(&n.tx) && scenes.contains(&n.scene));
         for v in &mut self.variants {
@@ -386,19 +398,49 @@ pub struct Swap {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Problem {
     /// Two people on one transmitter in the same scene.
-    DoubleBooked { scene: usize, tx: Id, roles: Vec<Id> },
+    DoubleBooked {
+        scene: usize,
+        tx: Id,
+        roles: Vec<Id>,
+    },
     /// A role is on stage without a mic.
-    NoMic { scene: usize, role: Id },
+    NoMic {
+        scene: usize,
+        role: Id,
+    },
     /// A role is on stage but nobody plays it (in this cast).
-    NoPerformer { role: Id },
+    NoPerformer {
+        role: Id,
+    },
     /// One person in two roles on stage at once.
-    PersonTwice { scene: usize, person: Id, roles: Vec<Id> },
-    SwapTooShort { tx: Id, scene: usize, window: f64, min: f64 },
+    PersonTwice {
+        scene: usize,
+        person: Id,
+        roles: Vec<Id>,
+    },
+    SwapTooShort {
+        tx: Id,
+        scene: usize,
+        window: f64,
+        min: f64,
+    },
     /// A spare or defect transmitter is in the plan.
-    NotActive { tx: Id, status: TxStatus },
-    DuplicateFrequency { a: Id, b: Id, mhz: f64 },
+    NotActive {
+        tx: Id,
+        status: TxStatus,
+    },
+    DuplicateFrequency {
+        a: Id,
+        b: Id,
+        mhz: f64,
+    },
     /// 2·f(a) − f(b) lands on `victim`.
-    Intermod { a: Id, b: Id, victim: Id, mhz: f64 },
+    Intermod {
+        a: Id,
+        b: Id,
+        victim: Id,
+        mhz: f64,
+    },
 }
 
 /// Short label of a transmitter: its channel, else its name.
@@ -420,7 +462,11 @@ pub fn tx_named(p: &Project, text: &str) -> Option<Id> {
     p.transmitters
         .iter()
         .find(|x| x.channel.trim().eq_ignore_ascii_case(t))
-        .or_else(|| p.transmitters.iter().find(|x| x.name.trim().eq_ignore_ascii_case(t)))
+        .or_else(|| {
+            p.transmitters
+                .iter()
+                .find(|x| x.name.trim().eq_ignore_ascii_case(t))
+        })
         .or_else(|| {
             let n = t.strip_prefix('#')?.parse::<Id>().ok()?;
             p.transmitters.iter().find(|x| x.id == n)
@@ -437,7 +483,9 @@ fn scene_label(p: &Project, i: usize) -> String {
 }
 
 fn role_name(p: &Project, r: Id) -> String {
-    p.role(r).map(|x| x.name.clone()).unwrap_or_else(|| "?".into())
+    p.role(r)
+        .map(|x| x.name.clone())
+        .unwrap_or_else(|| "?".into())
 }
 
 fn person_name(p: &Project, id: Option<Id>) -> String {
@@ -454,7 +502,11 @@ impl Problem {
                 "Scene {}: transmitter {} is on {} at once",
                 scene_label(p, *scene),
                 tx_label(p, *tx),
-                roles.iter().map(|r| role_name(p, *r)).collect::<Vec<_>>().join(" and ")
+                roles
+                    .iter()
+                    .map(|r| role_name(p, *r))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
             ),
             Problem::NoMic { scene, role } => format!(
                 "Scene {}: {} ({}) is on stage without a mic",
@@ -463,15 +515,31 @@ impl Problem {
                 person_name(p, performer(p, *role))
             ),
             Problem::NoPerformer { role } => {
-                format!("{} is on stage but nobody plays the role", role_name(p, *role))
+                format!(
+                    "{} is on stage but nobody plays the role",
+                    role_name(p, *role)
+                )
             }
-            Problem::PersonTwice { scene, person, roles } => format!(
+            Problem::PersonTwice {
+                scene,
+                person,
+                roles,
+            } => format!(
                 "Scene {}: {} plays {} at the same time",
                 scene_label(p, *scene),
                 person_name(p, Some(*person)),
-                roles.iter().map(|r| role_name(p, *r)).collect::<Vec<_>>().join(" and ")
+                roles
+                    .iter()
+                    .map(|r| role_name(p, *r))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
             ),
-            Problem::SwapTooShort { tx, scene, window, min } => format!(
+            Problem::SwapTooShort {
+                tx,
+                scene,
+                window,
+                min,
+            } => format!(
                 "Swap of transmitter {} before scene {}: only {} (at least {})",
                 tx_label(p, *tx),
                 scene_label(p, *scene),
@@ -503,7 +571,9 @@ impl Problem {
     pub fn place(&self) -> (Option<usize>, Option<Id>) {
         match self {
             Problem::DoubleBooked { scene, tx, .. } => (Some(*scene), Some(*tx)),
-            Problem::NoMic { scene, .. } | Problem::PersonTwice { scene, .. } => (Some(*scene), None),
+            Problem::NoMic { scene, .. } | Problem::PersonTwice { scene, .. } => {
+                (Some(*scene), None)
+            }
             Problem::SwapTooShort { tx, scene, .. } => (Some(*scene), Some(*tx)),
             Problem::NotActive { tx, .. } => (None, Some(*tx)),
             Problem::DuplicateFrequency { a, .. } | Problem::Intermod { a, .. } => (None, Some(*a)),
@@ -558,7 +628,11 @@ impl MicView {
                 }
                 for (tx, is_b) in [(a, false), (b, true)] {
                     if let Some(tx) = tx {
-                        m.entry(tx).or_default().push(Wear { role, person, b: is_b });
+                        m.entry(tx).or_default().push(Wear {
+                            role,
+                            person,
+                            b: is_b,
+                        });
                         if !used.contains(&tx) {
                             used.push(tx);
                         }
@@ -583,7 +657,11 @@ impl MicView {
             }
             for (person, roles) in people {
                 if roles.len() > 1 {
-                    problems.push(Problem::PersonTwice { scene: si, person, roles });
+                    problems.push(Problem::PersonTwice {
+                        scene: si,
+                        person,
+                        roles,
+                    });
                 }
             }
             wear.push(m);
@@ -600,7 +678,10 @@ impl MicView {
             .collect();
         for t in &p.transmitters {
             if t.status != TxStatus::Active && used.contains(&t.id) {
-                problems.push(Problem::NotActive { tx: t.id, status: t.status });
+                problems.push(Problem::NotActive {
+                    tx: t.id,
+                    status: t.status,
+                });
             }
         }
 
@@ -637,7 +718,14 @@ impl MicView {
                                 });
                             }
                         }
-                        swaps.push(Swap { tx, after: li, before: si, from: lw, to: w, window });
+                        swaps.push(Swap {
+                            tx,
+                            after: li,
+                            before: si,
+                            from: lw,
+                            to: w,
+                            window,
+                        });
                     }
                 }
                 last = Some((si, w));
@@ -649,9 +737,20 @@ impl MicView {
 
         let cells = wear
             .iter()
-            .map(|m| txs.iter().map(|t| m.get(t).cloned().unwrap_or_default()).collect())
+            .map(|m| {
+                txs.iter()
+                    .map(|t| m.get(t).cloned().unwrap_or_default())
+                    .collect()
+            })
             .collect();
-        MicView { txs, cells, off, swaps, problems, times }
+        MicView {
+            txs,
+            cells,
+            off,
+            swaps,
+            problems,
+            times,
+        }
     }
 
     pub fn column_of(&self, tx: Id) -> Option<usize> {
@@ -690,7 +789,9 @@ impl MicView {
     pub fn snapshot(&self, p: &Project) -> BTreeMap<String, String> {
         let mut m = BTreeMap::new();
         for (si, row) in self.cells.iter().enumerate() {
-            let Some(scene) = p.scenes.get(si) else { continue };
+            let Some(scene) = p.scenes.get(si) else {
+                continue;
+            };
             for (ci, w) in row.iter().enumerate() {
                 if !w.is_empty() {
                     m.insert(cell_key(scene.id, self.txs[ci]), wears_text(p, w));
@@ -744,7 +845,11 @@ pub fn frequency_problems(p: &Project) -> Vec<Problem> {
     for (i, (a, fa)) in live.iter().enumerate() {
         for (b, fb) in &live[i + 1..] {
             if (fa - fb).abs() < 0.000_5 {
-                out.push(Problem::DuplicateFrequency { a: *a, b: *b, mhz: *fa });
+                out.push(Problem::DuplicateFrequency {
+                    a: *a,
+                    b: *b,
+                    mhz: *fa,
+                });
             }
         }
     }
@@ -758,7 +863,12 @@ pub fn frequency_problems(p: &Project) -> Vec<Problem> {
                 let product = 2.0 * fa - fb;
                 for (v, fv) in &live {
                     if v != a && v != b && (product - fv).abs() <= guard {
-                        out.push(Problem::Intermod { a: *a, b: *b, victim: *v, mhz: product });
+                        out.push(Problem::Intermod {
+                            a: *a,
+                            b: *b,
+                            victim: *v,
+                            mhz: product,
+                        });
                     }
                 }
             }
@@ -774,7 +884,9 @@ pub fn replace_tx(p: &mut Project, broken: Id, spare: Id) -> Result<(), String> 
     if broken == spare {
         return Err("choose a different transmitter to take over".into());
     }
-    if !p.transmitters.iter().any(|t| t.id == spare) || !p.transmitters.iter().any(|t| t.id == broken) {
+    if !p.transmitters.iter().any(|t| t.id == spare)
+        || !p.transmitters.iter().any(|t| t.id == broken)
+    {
         return Err("no such transmitter".into());
     }
     let swap = |t: &mut Option<Id>| {
@@ -865,7 +977,12 @@ mod tests {
         let mut p = Project::default();
         for (name, short) in [("Anna", "AN"), ("Ben", "BE"), ("Cleo", "CL")] {
             let id = p.alloc_id();
-            p.cast.push(Person { id, name: name.into(), short: short.into(), ..Person::default() });
+            p.cast.push(Person {
+                id,
+                name: name.into(),
+                short: short.into(),
+                ..Person::default()
+            });
         }
         let (anna, ben, cleo) = (p.cast[0].id, p.cast[1].id, p.cast[2].id);
         for (name, lead) in [("Mara", anna), ("Tobias", ben)] {
@@ -873,11 +990,17 @@ mod tests {
             p.roles.push(Role {
                 id,
                 name: name.into(),
-                casting: vec![Casting { person: lead, kind: CastKind::Lead }],
+                casting: vec![Casting {
+                    person: lead,
+                    kind: CastKind::Lead,
+                }],
                 ..Role::default()
             });
         }
-        p.roles[0].casting.push(Casting { person: cleo, kind: CastKind::Cover });
+        p.roles[0].casting.push(Casting {
+            person: cleo,
+            kind: CastKind::Cover,
+        });
         for (ch, f) in [("1", 606.1), ("2", 607.3)] {
             let id = p.alloc_id();
             p.transmitters.push(Transmitter {
@@ -912,11 +1035,20 @@ mod tests {
         let (el, fi) = (p.roles[0].id, p.roles[1].id);
         let (t1, t2) = (p.transmitters[0].id, p.transmitters[1].id);
         let v = MicView::build(&p);
-        assert_eq!(v.problems.iter().filter(|x| matches!(x, Problem::NoMic { .. })).count(), 4);
+        assert_eq!(
+            v.problems
+                .iter()
+                .filter(|x| matches!(x, Problem::NoMic { .. }))
+                .count(),
+            4
+        );
         p.mic.track_mut(el).tx = Some(t1);
         p.mic.track_mut(fi).tx = Some(t1);
         let v = MicView::build(&p);
-        assert!(v.problems.iter().all(|x| !matches!(x, Problem::NoMic { .. })));
+        assert!(v
+            .problems
+            .iter()
+            .all(|x| !matches!(x, Problem::NoMic { .. })));
         // Scene 3: both on transmitter 1.
         assert!(v
             .problems
@@ -925,7 +1057,10 @@ mod tests {
         // One exception fixes it.
         p.mic.set_tx_in(p.scenes[2].id, fi, Some(t2));
         let v = MicView::build(&p);
-        assert!(!v.problems.iter().any(|x| matches!(x, Problem::DoubleBooked { .. })));
+        assert!(!v
+            .problems
+            .iter()
+            .any(|x| matches!(x, Problem::DoubleBooked { .. })));
         assert_eq!(v.cells[2][1][0].role, fi);
         // Setting it back to the usual one removes the exception.
         p.mic.set_tx_in(p.scenes[2].id, fi, Some(t1));
@@ -973,7 +1108,10 @@ mod tests {
         p.mic.variants.push(CastVariant {
             id,
             name: "Cover show".into(),
-            cast: vec![VariantCast { role: el, person: cleo }],
+            cast: vec![VariantCast {
+                role: el,
+                person: cleo,
+            }],
             ..CastVariant::default()
         });
         assert_eq!(MicView::build(&p).cells[0][0][0].person, Some(p.cast[0].id));
@@ -992,14 +1130,20 @@ mod tests {
         p.mic.track_mut(el).tx = Some(t1);
         p.mic.set_tx_in(p.scenes[2].id, el, Some(t1));
         p.mic.swap_note_mut(t1, p.scenes[1].id).by = "A2".into();
-        assert!(!MicView::build(&p).problems.iter().any(|x| matches!(x, Problem::NotActive { .. })));
+        assert!(!MicView::build(&p)
+            .problems
+            .iter()
+            .any(|x| matches!(x, Problem::NotActive { .. })));
         replace_tx(&mut p, t1, t2).unwrap();
         assert_eq!(p.mic.track(el).and_then(|t| t.tx), Some(t2));
         assert_eq!(p.mic.swap_notes[0].tx, t2);
         assert_eq!(p.transmitters[0].status, TxStatus::Defect);
         assert_eq!(p.transmitters[1].status, TxStatus::Active);
         let v = MicView::build(&p);
-        assert!(!v.txs.contains(&t1), "a defect transmitter no longer in use is hidden");
+        assert!(
+            !v.txs.contains(&t1),
+            "a defect transmitter no longer in use is hidden"
+        );
         assert!(replace_tx(&mut p, t2, t2).is_err());
         // A spare (or defect) transmitter in the plan is a problem.
         p.transmitters[1].status = TxStatus::Spare;
@@ -1018,13 +1162,24 @@ mod tests {
         // 2·606.1 − 606.3 = 605.9.
         p.transmitters[1].frequency = Some(606.3);
         let id = p.alloc_id();
-        p.transmitters.push(Transmitter { id, channel: "3".into(), frequency: Some(605.95), ..Transmitter::default() });
+        p.transmitters.push(Transmitter {
+            id,
+            channel: "3".into(),
+            frequency: Some(605.95),
+            ..Transmitter::default()
+        });
         assert!(frequency_problems(&p).is_empty(), "off unless switched on");
         p.mic.im3 = true;
         let f = frequency_problems(&p);
-        assert!(f.iter().any(|x| matches!(x, Problem::Intermod { victim, .. } if *victim == id)), "{f:?}");
+        assert!(
+            f.iter()
+                .any(|x| matches!(x, Problem::Intermod { victim, .. } if *victim == id)),
+            "{f:?}"
+        );
         p.mic.im3_guard_khz = 10.0;
-        assert!(!frequency_problems(&p).iter().any(|x| matches!(x, Problem::Intermod { victim, .. } if *victim == id)));
+        assert!(!frequency_problems(&p)
+            .iter()
+            .any(|x| matches!(x, Problem::Intermod { victim, .. } if *victim == id)));
     }
 
     #[test]
@@ -1034,19 +1189,35 @@ mod tests {
         p.roles[1].casting.clear();
         let v = MicView::build(&p);
         assert!(v.problems.contains(&Problem::NoPerformer { role: fi }));
-        p.roles[1].casting.push(Casting { person: p.cast[0].id, kind: CastKind::Lead });
+        p.roles[1].casting.push(Casting {
+            person: p.cast[0].id,
+            kind: CastKind::Lead,
+        });
         let v = MicView::build(&p);
-        assert!(v.problems.iter().any(|x| matches!(x, Problem::PersonTwice { scene: 2, .. })));
+        assert!(v
+            .problems
+            .iter()
+            .any(|x| matches!(x, Problem::PersonTwice { scene: 2, .. })));
     }
 
     #[test]
     fn revisions_mark_changes_against_the_one_before() {
         let mut r = Revision::default();
-        let snap = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<BTreeMap<_, _>>();
+        let snap = |v: &[(&str, &str)]| {
+            v.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect::<BTreeMap<_, _>>()
+        };
         r.issue(snap(&[("1:1", "Mara")]), "2026-11-01".into());
         assert_eq!(r.number, 1);
-        assert!(r.changed(&snap(&[("1:1", "Lena")])).is_empty(), "nothing to compare with yet");
-        r.issue(snap(&[("1:1", "Lena"), ("2:1", "Tobias")]), "2026-11-02".into());
+        assert!(
+            r.changed(&snap(&[("1:1", "Lena")])).is_empty(),
+            "nothing to compare with yet"
+        );
+        r.issue(
+            snap(&[("1:1", "Lena"), ("2:1", "Tobias")]),
+            "2026-11-02".into(),
+        );
         let now = snap(&[("1:1", "Lena"), ("2:1", "Tobias")]);
         let mut c = r.changed(&now);
         c.sort();
@@ -1059,7 +1230,12 @@ mod tests {
         let (label, roles) = parse_dca(&p, "Leads: Mara, tobias").unwrap();
         assert_eq!(label, "Leads");
         assert_eq!(roles.len(), 2);
-        let d = DcaAssign { scene: p.scenes[0].id, dca: 1, label, roles };
+        let d = DcaAssign {
+            scene: p.scenes[0].id,
+            dca: 1,
+            label,
+            roles,
+        };
         assert_eq!(dca_text(&p, &d), "Leads: Mara, Tobias");
         assert!(parse_dca(&p, "Nobody").is_err());
     }

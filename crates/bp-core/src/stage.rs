@@ -24,7 +24,14 @@ pub struct StagePlot {
 
 impl Default for StagePlot {
     fn default() -> Self {
-        Self { width: 10.0, depth: 7.0, grid: 0.5, show_grid: true, front: "Audience".into(), items: Vec::new() }
+        Self {
+            width: 10.0,
+            depth: 7.0,
+            grid: 0.5,
+            show_grid: true,
+            front: "Audience".into(),
+            items: Vec::new(),
+        }
     }
 }
 
@@ -131,7 +138,10 @@ impl Symbol {
 
     /// Symbols that can carry input channels.
     pub fn takes_inputs(self) -> bool {
-        !matches!(self, Symbol::Riser | Symbol::Power | Symbol::Label | Symbol::Chair | Symbol::Person)
+        !matches!(
+            self,
+            Symbol::Riser | Symbol::Power | Symbol::Label | Symbol::Chair | Symbol::Person
+        )
     }
 
     /// Drawn below the others.
@@ -165,7 +175,15 @@ pub struct StageItem {
 impl StageItem {
     pub fn new(id: Id, symbol: Symbol, x: f64, y: f64) -> StageItem {
         let (w, d) = symbol.size();
-        StageItem { id, symbol, x, y, w, d, ..StageItem::default() }
+        StageItem {
+            id,
+            symbol,
+            x,
+            y,
+            w,
+            d,
+            ..StageItem::default()
+        }
     }
 
     /// Is the point (metres) on the item?
@@ -193,10 +211,29 @@ pub enum Fill {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "shape", rename_all = "lowercase")]
 pub enum Shape {
-    Poly { points: Vec<(f64, f64)>, fill: Fill, tint: String },
-    Circle { x: f64, y: f64, r: f64, fill: Fill, tint: String },
-    Line { points: Vec<(f64, f64)> },
-    Text { x: f64, y: f64, text: String, size: f64, bold: bool, light: bool },
+    Poly {
+        points: Vec<(f64, f64)>,
+        fill: Fill,
+        tint: String,
+    },
+    Circle {
+        x: f64,
+        y: f64,
+        r: f64,
+        fill: Fill,
+        tint: String,
+    },
+    Line {
+        points: Vec<(f64, f64)>,
+    },
+    Text {
+        x: f64,
+        y: f64,
+        text: String,
+        size: f64,
+        bold: bool,
+        light: bool,
+    },
 }
 
 /// The channel numbers of an item's inputs ("3, 4").
@@ -207,15 +244,33 @@ pub fn channels(p: &Project, item: &StageItem) -> String {
         .filter_map(|i| p.patch.inputs.iter().find(|x| x.id == *i).map(|x| x.no))
         .collect();
     nos.sort_unstable();
-    nos.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
+    nos.iter()
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Parse "3, 4" (channel numbers) to input ids.
 pub fn parse_channels(p: &Project, v: &str) -> Result<Vec<Id>, String> {
-    let find = |n: u32| p.patch.inputs.iter().find(|i| i.no == n).map(|i| i.id).ok_or(format!("there is no input {n} in the patch"));
+    let find = |n: u32| {
+        p.patch
+            .inputs
+            .iter()
+            .find(|i| i.no == n)
+            .map(|i| i.id)
+            .ok_or(format!("there is no input {n} in the patch"))
+    };
     let mut out = Vec::new();
-    for part in v.split([',', ';', ' ', '+']).map(str::trim).filter(|s| !s.is_empty()) {
-        let no = |t: &str| t.trim().parse::<u32>().map_err(|_| format!("\"{part}\" is not a channel number"));
+    for part in v
+        .split([',', ';', ' ', '+'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let no = |t: &str| {
+            t.trim()
+                .parse::<u32>()
+                .map_err(|_| format!("\"{part}\" is not a channel number"))
+        };
         let (a, b) = match part.split_once('-') {
             Some((a, b)) => (no(a)?, no(b)?),
             None => (no(part)?, no(part)?),
@@ -269,14 +324,26 @@ pub fn item_text(p: &Project, item: &StageItem) -> String {
     let names: Vec<String> = item
         .inputs
         .iter()
-        .filter_map(|i| p.patch.inputs.iter().find(|x| x.id == *i).map(|x| x.name.clone()))
+        .filter_map(|i| {
+            p.patch
+                .inputs
+                .iter()
+                .find(|x| x.id == *i)
+                .map(|x| x.name.clone())
+        })
         .collect();
     if !names.is_empty() {
         return names.join(" / ");
     }
     match item.symbol {
         // These show what they are already.
-        Symbol::Riser | Symbol::Label | Symbol::DiBox | Symbol::Iem | Symbol::Stagebox | Symbol::Power | Symbol::Person => String::new(),
+        Symbol::Riser
+        | Symbol::Label
+        | Symbol::DiBox
+        | Symbol::Iem
+        | Symbol::Stagebox
+        | Symbol::Power
+        | Symbol::Person => String::new(),
         s => s.label().to_string(),
     }
 }
@@ -287,13 +354,27 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
     let tint = item.color.clone();
     let (s, c) = item.rot.to_radians().sin_cos();
     let at = |x: f64, y: f64| (item.x + x * c - y * s, item.y + x * s + y * c);
-    let poly = |pts: &[(f64, f64)], fill: Fill| Shape::Poly { points: pts.iter().map(|(x, y)| at(*x, *y)).collect(), fill, tint: tint.clone() };
-    let rect = |x0: f64, y0: f64, x1: f64, y1: f64, fill: Fill| poly(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], fill);
+    let poly = |pts: &[(f64, f64)], fill: Fill| Shape::Poly {
+        points: pts.iter().map(|(x, y)| at(*x, *y)).collect(),
+        fill,
+        tint: tint.clone(),
+    };
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64, fill: Fill| {
+        poly(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], fill)
+    };
     let circle = |x: f64, y: f64, r: f64, fill: Fill| {
         let (cx, cy) = at(x, y);
-        Shape::Circle { x: cx, y: cy, r, fill, tint: tint.clone() }
+        Shape::Circle {
+            x: cx,
+            y: cy,
+            r,
+            fill,
+            tint: tint.clone(),
+        }
     };
-    let line = |pts: &[(f64, f64)]| Shape::Line { points: pts.iter().map(|(x, y)| at(*x, *y)).collect() };
+    let line = |pts: &[(f64, f64)]| Shape::Line {
+        points: pts.iter().map(|(x, y)| at(*x, *y)).collect(),
+    };
     let mut out = Vec::new();
     match item.symbol {
         Symbol::MicStand | Symbol::MicSmall => {
@@ -304,7 +385,10 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
             out.push(circle(0.0, 0.0, r * 0.18, Fill::Dark));
         }
         Symbol::Wedge => {
-            out.push(poly(&[(-hw, -hd), (hw, -hd), (hw * 0.75, hd), (-hw * 0.75, hd)], Fill::Mid));
+            out.push(poly(
+                &[(-hw, -hd), (hw, -hd), (hw * 0.75, hd), (-hw * 0.75, hd)],
+                Fill::Mid,
+            ));
             out.push(line(&[(-hw * 0.6, -hd * 0.4), (hw * 0.6, -hd * 0.4)]));
         }
         Symbol::Drums => {
@@ -334,11 +418,21 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
             if item.symbol == Symbol::Speaker {
                 out.push(circle(0.0, hd * 0.1, hw.min(hd) * 0.6, Fill::Light));
             } else {
-                out.push(rect(-hw * 0.85, hd * 0.3, hw * 0.85, hd * 0.85, Fill::Light));
+                out.push(rect(
+                    -hw * 0.85,
+                    hd * 0.3,
+                    hw * 0.85,
+                    hd * 0.85,
+                    Fill::Light,
+                ));
             }
         }
         Symbol::DiBox | Symbol::Iem | Symbol::Stagebox | Symbol::Power => {
-            let f = if item.symbol == Symbol::Power { Fill::Accent } else { Fill::Dark };
+            let f = if item.symbol == Symbol::Power {
+                Fill::Accent
+            } else {
+                Fill::Dark
+            };
             out.push(rect(-hw, -hd, hw, hd, f));
             let t = match item.symbol {
                 Symbol::DiBox => "DI",
@@ -348,7 +442,14 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
             };
             let (x, y) = at(0.0, 0.0);
             let size = hd.min(0.16).min(item.w / (t.len() as f64 * 0.7));
-            out.push(Shape::Text { x, y, text: t.into(), size, bold: true, light: true });
+            out.push(Shape::Text {
+                x,
+                y,
+                text: t.into(),
+                size,
+                bold: true,
+                light: true,
+            });
         }
         Symbol::Riser => {
             out.push(rect(-hw, -hd, hw, hd, Fill::Light));
@@ -356,7 +457,14 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
             let text = format!("Riser {} x {} m", trim(item.w), trim(item.d));
             let half = text.chars().count() as f64 * 0.11 * 0.28;
             let (x, y) = at((-hw + 0.1 + half).min(0.0), hd - 0.14);
-            out.push(Shape::Text { x, y, text, size: 0.11, bold: false, light: false });
+            out.push(Shape::Text {
+                x,
+                y,
+                text,
+                size: 0.11,
+                bold: false,
+                light: false,
+            });
         }
         Symbol::Person => {
             out.push(circle(0.0, 0.0, hw.min(hd), Fill::Light));
@@ -369,7 +477,10 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
         Symbol::Label => {}
     }
     // The item's extent on the stage, after turning.
-    let (ex, ey) = ((item.w * c.abs() + item.d * s.abs()) / 2.0, (item.w * s.abs() + item.d * c.abs()) / 2.0);
+    let (ex, ey) = (
+        (item.w * c.abs() + item.d * s.abs()) / 2.0,
+        (item.w * s.abs() + item.d * c.abs()) / 2.0,
+    );
     // The text under (or on) the item, upright.
     let text = item_text(p, item);
     if !text.is_empty() {
@@ -379,7 +490,14 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
             Symbol::MicStand | Symbol::MicSmall => (item.y + ey + 0.13, 0.12),
             _ => (item.y + ey + 0.13, 0.13),
         };
-        out.push(Shape::Text { x: item.x, y, text, size, bold: item.symbol == Symbol::Label, light: false });
+        out.push(Shape::Text {
+            x: item.x,
+            y,
+            text,
+            size,
+            bold: item.symbol == Symbol::Label,
+            light: false,
+        });
     }
     // Channel numbers in a badge at the top right.
     let ch = badge(p, item);
@@ -388,8 +506,21 @@ pub fn shapes(p: &Project, item: &StageItem) -> Vec<Shape> {
         let size = if n > 4.0 { 0.11 } else { 0.13 };
         let r = (0.12_f64).max(n * size * 0.3 + 0.04);
         let (x, y) = (item.x + ex * 0.75 + r * 0.5, item.y - ey * 0.75 - r * 0.3);
-        out.push(Shape::Circle { x, y, r, fill: Fill::Accent, tint: String::new() });
-        out.push(Shape::Text { x, y, text: ch, size, bold: true, light: true });
+        out.push(Shape::Circle {
+            x,
+            y,
+            r,
+            fill: Fill::Accent,
+            tint: String::new(),
+        });
+        out.push(Shape::Text {
+            x,
+            y,
+            text: ch,
+            size,
+            bold: true,
+            light: true,
+        });
     }
     out
 }
@@ -437,7 +568,9 @@ mod tests {
         assert_eq!(channels(&p, &it), "14, 22");
         assert_eq!(item_text(&p, &it), "Vox Ida / Ac gtr");
         let sh = shapes(&p, &it);
-        assert!(sh.iter().any(|s| matches!(s, Shape::Text { text, .. } if text == "14, 22")));
+        assert!(sh
+            .iter()
+            .any(|s| matches!(s, Shape::Text { text, .. } if text == "14, 22")));
         assert!(parse_channels(&p, "99").is_err());
         assert_eq!(snap(1.26, 0.5), 1.5);
     }
@@ -460,10 +593,14 @@ mod tests {
     fn rotation_turns_the_shapes() {
         let p = Project::default();
         let mut it = StageItem::new(1, Symbol::GuitarAmp, 0.0, 0.0);
-        let Shape::Poly { points, .. } = &shapes(&p, &it)[0] else { panic!() };
+        let Shape::Poly { points, .. } = &shapes(&p, &it)[0] else {
+            panic!()
+        };
         assert!((points[1].0 - 0.35).abs() < 1e-9);
         it.rot = 90.0;
-        let Shape::Poly { points, .. } = &shapes(&p, &it)[0] else { panic!() };
+        let Shape::Poly { points, .. } = &shapes(&p, &it)[0] else {
+            panic!()
+        };
         assert!((points[1].1 - 0.35).abs() < 1e-9, "{points:?}");
     }
 }

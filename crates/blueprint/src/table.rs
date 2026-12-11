@@ -16,8 +16,8 @@
 //! project (with undo) and the table shows the result next frame.
 
 use crate::theme;
-use bp_core::model::COLORS;
 use bp_core::grid::{to_tsv, CellMark, ColKind, Column};
+use bp_core::model::COLORS;
 use egui::{
     Align2, Color32, Event, EventFilter, FontId, Id, Key, Rect, Sense, Stroke, StrokeKind, Ui,
     UiBuilder,
@@ -32,13 +32,28 @@ const PAD: f32 = 6.0;
 /// What the user did; the caller applies it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Set { row: usize, col: usize, value: String },
-    Paste { row: usize, col: usize, text: String },
+    Set {
+        row: usize,
+        col: usize,
+        value: String,
+    },
+    Paste {
+        row: usize,
+        col: usize,
+        text: String,
+    },
     /// Insert an empty row at this index (and edit it).
-    Insert { at: usize },
-    Delete { rows: Vec<usize> },
+    Insert {
+        at: usize,
+    },
+    Delete {
+        rows: Vec<usize>,
+    },
     /// Move these rows before the row at `to`.
-    Move { rows: Vec<usize>, to: usize },
+    Move {
+        rows: Vec<usize>,
+        to: usize,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -175,14 +190,20 @@ impl TableView<'_> {
     }
 
     fn fixed(&self, col: usize) -> bool {
-        self.columns.get(col).is_none_or(|c| c.kind == ColKind::Fixed)
+        self.columns
+            .get(col)
+            .is_none_or(|c| c.kind == ColKind::Fixed)
     }
 
     fn copy(&self, rows: &[usize]) -> String {
         let grid: Vec<Vec<String>> = rows
             .iter()
             .filter(|r| **r < self.rows)
-            .map(|r| (0..self.columns.len()).map(|c| (self.text)(*r, c)).collect())
+            .map(|r| {
+                (0..self.columns.len())
+                    .map(|c| (self.text)(*r, c))
+                    .collect()
+            })
             .collect();
         to_tsv(&grid)
     }
@@ -251,8 +272,9 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     ui.add_space(PAD + 4.0);
-                    let hint = egui::Label::new(egui::RichText::new(view.empty_hint).color(theme::MUTED))
-                        .sense(Sense::click());
+                    let hint =
+                        egui::Label::new(egui::RichText::new(view.empty_hint).color(theme::MUTED))
+                            .sense(Sense::click());
                     if ui.add(hint).clicked() {
                         ui.memory_mut(|m| m.request_focus(id));
                     }
@@ -267,7 +289,16 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
             }
             let out = area.show_rows(ui, ROW_H, view.rows, |ui, range| {
                 for row in range {
-                    draw_row(ui, state, view, row, &widths, total_w, focused, &mut actions);
+                    draw_row(
+                        ui,
+                        state,
+                        view,
+                        row,
+                        &widths,
+                        total_w,
+                        focused,
+                        &mut actions,
+                    );
                 }
             });
             state.offset = out.state.clamped_offset().y;
@@ -385,11 +416,13 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                             });
                         }
                     }
-                    Key::Backspace | Key::Delete if rows > 0 && !view.fixed(c) => actions.push(Action::Set {
-                        row: r,
-                        col: c,
-                        value: String::new(),
-                    }),
+                    Key::Backspace | Key::Delete if rows > 0 && !view.fixed(c) => {
+                        actions.push(Action::Set {
+                            row: r,
+                            col: c,
+                            value: String::new(),
+                        })
+                    }
                     Key::A if cmd => {
                         state.selected = (0..rows).collect();
                     }
@@ -400,7 +433,9 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                     _ => {}
                 }
             }
-            Event::Text(t) if rows > 0 && state.editing.is_none() && !view.fixed(state.cursor.1) => {
+            Event::Text(t)
+                if rows > 0 && state.editing.is_none() && !view.fixed(state.cursor.1) =>
+            {
                 let (r, c) = state.cursor;
                 state.editing = Some(Editing {
                     row: r,
@@ -429,7 +464,11 @@ fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(total_w, HEADER_H), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::CARD);
-    p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::LINE));
+    p.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::LINE),
+    );
     let mut x = rect.left() + HANDLE_W;
     p.text(
         egui::pos2(rect.left() + HANDLE_W - PAD, rect.center().y),
@@ -479,7 +518,11 @@ fn draw_row(
             theme::PANEL
         };
         p.rect_filled(rect, 0.0, fill);
-        p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(30, 33, 41)));
+        p.hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, Color32::from_rgb(30, 33, 41)),
+        );
         if let Some(c) = color {
             p.rect_filled(
                 Rect::from_min_size(rect.min, egui::vec2(4.0, ROW_H)),
@@ -491,14 +534,22 @@ fn draw_row(
 
     // Row number: select, drag to reorder.
     let handle = Rect::from_min_size(rect.min, egui::vec2(HANDLE_W, ROW_H));
-    let sense = if view.rows_editable { Sense::click_and_drag() } else { Sense::click() };
+    let sense = if view.rows_editable {
+        Sense::click_and_drag()
+    } else {
+        Sense::click()
+    };
     let hr = ui.interact(handle, id.with(("handle", row)), sense);
     ui.painter().text(
         egui::pos2(handle.right() - PAD, handle.center().y),
         Align2::RIGHT_CENTER,
         (row + 1).to_string(),
         FontId::monospace(12.0),
-        if hr.hovered() { theme::TEXT } else { theme::MUTED },
+        if hr.hovered() {
+            theme::TEXT
+        } else {
+            theme::MUTED
+        },
     );
     if hr.hovered() && view.rows_editable {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -518,7 +569,11 @@ fn draw_row(
     }
     if let (Some(d), Some(pos)) = (state.drag.as_mut(), ui.ctx().pointer_interact_pos()) {
         if pos.y >= rect.top() && pos.y < rect.bottom() {
-            let to = if pos.y < rect.center().y { row } else { row + 1 };
+            let to = if pos.y < rect.center().y {
+                row
+            } else {
+                row + 1
+            };
             d.target = Some(to);
         }
         if let Some(to) = d.target {
@@ -555,7 +610,9 @@ fn draw_row(
         let p = ui.painter();
         // A ghost: faint colour and text in an empty cell, with a line
         // that ties it to the cells above and below.
-        let ghost = mark.as_ref().filter(|m| !m.ghost.is_empty() && text.is_empty());
+        let ghost = mark
+            .as_ref()
+            .filter(|m| !m.ghost.is_empty() && text.is_empty());
         if let Some(m) = &mark {
             if let Some(c) = theme::color(&m.color) {
                 if ghost.is_some() {
@@ -567,7 +624,12 @@ fn draw_row(
                 }
             }
             if m.warn {
-                p.rect_stroke(cell.shrink(2.0), 2.0, Stroke::new(1.5, theme::ERROR), StrokeKind::Inside);
+                p.rect_stroke(
+                    cell.shrink(2.0),
+                    2.0,
+                    Stroke::new(1.5, theme::ERROR),
+                    StrokeKind::Inside,
+                );
             }
         }
         if let Some(m) = ghost {
@@ -579,7 +641,11 @@ fn draw_row(
                 Color32::from_rgb(92, 98, 112),
             );
         }
-        let text_color = if view.fixed(col) && col > 0 { theme::MUTED } else { theme::TEXT };
+        let text_color = if view.fixed(col) && col > 0 {
+            theme::MUTED
+        } else {
+            theme::TEXT
+        };
         if view.columns[col].kind == ColKind::Color {
             if let Some(c) = theme::color(&text) {
                 p.circle_filled(egui::pos2(cell.left() + PAD + 6.0, cell.center().y), 6.0, c);

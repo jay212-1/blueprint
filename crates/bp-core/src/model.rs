@@ -182,7 +182,9 @@ impl CastKind {
 
     pub fn parse(s: &str) -> Option<CastKind> {
         let s = s.trim().to_ascii_lowercase();
-        CastKind::ALL.into_iter().find(|k| k.label() == s || (s == "alt" && *k == CastKind::Alternate))
+        CastKind::ALL
+            .into_iter()
+            .find(|k| k.label() == s || (s == "alt" && *k == CastKind::Alternate))
     }
 }
 

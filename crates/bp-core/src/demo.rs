@@ -22,7 +22,12 @@ pub fn musical() -> Project {
     };
 
     let people = [
-        ("Anna Berg", "AB", "red", "Allergic to medical tape: use skin glue"),
+        (
+            "Anna Berg",
+            "AB",
+            "red",
+            "Allergic to medical tape: use skin glue",
+        ),
         ("Jonas Keller", "JK", "blue", ""),
         ("Felix Hartmann", "FH", "green", "Wears a beard piece"),
         ("Lea Sommer", "LS", "purple", "Wig: mic in the wig line"),
@@ -49,7 +54,20 @@ pub fn musical() -> Project {
         pid.push(id);
     }
     // Vocal ranges, in the order of the cast.
-    let ranges = ["Soprano", "Tenor", "Baritone", "Mezzo-soprano", "Bass-baritone", "Soprano", "Soprano", "Tenor", "Alto", "Baritone", "Mezzo-soprano", "Tenor / baritone"];
+    let ranges = [
+        "Soprano",
+        "Tenor",
+        "Baritone",
+        "Mezzo-soprano",
+        "Bass-baritone",
+        "Soprano",
+        "Soprano",
+        "Tenor",
+        "Alto",
+        "Baritone",
+        "Mezzo-soprano",
+        "Tenor / baritone",
+    ];
     for (x, r) in p.cast.iter_mut().zip(ranges) {
         x.vocal_range = r.into();
     }
@@ -73,9 +91,20 @@ pub fn musical() -> Project {
     let mut rid = Vec::new();
     for (name, lead, others) in roles {
         let id = p.alloc_id();
-        let mut casting = vec![Casting { person: pid[lead], kind: CastKind::Lead }];
-        casting.extend(others.iter().map(|(i, k)| Casting { person: pid[*i], kind: *k }));
-        p.roles.push(Role { id, name: name.into(), casting, ..Role::default() });
+        let mut casting = vec![Casting {
+            person: pid[lead],
+            kind: CastKind::Lead,
+        }];
+        casting.extend(others.iter().map(|(i, k)| Casting {
+            person: pid[*i],
+            kind: *k,
+        }));
+        p.roles.push(Role {
+            id,
+            name: name.into(),
+            casting,
+            ..Role::default()
+        });
         rid.push(id);
     }
 
@@ -86,27 +115,50 @@ pub fn musical() -> Project {
         let spare = i >= 14;
         p.transmitters.push(Transmitter {
             id,
-            channel: if spare { format!("S{}", i - 13) } else { (i + 1).to_string() },
+            channel: if spare {
+                format!("S{}", i - 13)
+            } else {
+                (i + 1).to_string()
+            },
             name: if spare { "Spare".into() } else { String::new() },
             model: "Bodypack TX".into(),
             band: if i < 8 { "G57".into() } else { "H68".into() },
-            frequency: Some(if i < 8 { 470.200 + i as f64 * 0.825 } else { 520.150 + (i - 8) as f64 * 0.775 }),
+            frequency: Some(if i < 8 {
+                470.200 + i as f64 * 0.825
+            } else {
+                520.150 + (i - 8) as f64 * 0.775
+            }),
             battery: "Li-ion pack".into(),
-            status: if spare { TxStatus::Spare } else { TxStatus::Active },
+            status: if spare {
+                TxStatus::Spare
+            } else {
+                TxStatus::Active
+            },
             ..Transmitter::default()
         });
         tid.push(id);
     }
 
-    for (i, color) in ["beige", "beige", "cocoa", "beige", "beige", "light", "beige", "cocoa", "beige", "light", "beige", "beige", "beige", "cocoa"]
-        .iter()
-        .enumerate()
+    for (i, color) in [
+        "beige", "beige", "cocoa", "beige", "beige", "light", "beige", "cocoa", "beige", "light",
+        "beige", "beige", "beige", "cocoa",
+    ]
+    .iter()
+    .enumerate()
     {
         let id = p.alloc_id();
         p.capsules.push(Capsule {
             id,
-            kind: if i == 2 || i == 4 { CapsuleKind::Headset } else { CapsuleKind::Lavalier },
-            model: if i == 2 || i == 4 { "Headset omni".into() } else { "Omni lav".into() },
+            kind: if i == 2 || i == 4 {
+                CapsuleKind::Headset
+            } else {
+                CapsuleKind::Lavalier
+            },
+            model: if i == 2 || i == 4 {
+                "Headset omni".into()
+            } else {
+                "Omni lav".into()
+            },
             color: (*color).into(),
             serial: format!("L{:03}", 101 + i),
             spare: i >= 12,
@@ -122,7 +174,12 @@ pub fn musical() -> Project {
         ("1.4", "The Keeper's Light", 300.0, &[0, 1, 2]),
         ("1.5", "Storm Warning", 220.0, &[2, 4, 5, 6, 8, 10]),
         ("1.6", "Below Deck", 180.0, &[1, 2, 6, 7]),
-        ("1.7", "Act One Finale", 330.0, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        (
+            "1.7",
+            "Act One Finale",
+            330.0,
+            &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        ),
         ("2.1", "The Morning After", 200.0, &[3, 5, 8, 9]),
         ("2.2", "Wreckage", 240.0, &[1, 2, 6, 11]),
         ("2.3", "Edda's Lament", 210.0, &[3]),
@@ -162,7 +219,20 @@ pub fn musical() -> Project {
     // Usual transmitters: 1–10 one per role, Child and Sailor share 11,
     // Fisherman 2 and Townswoman 2 share 8 (a tight swap after 1.2), Captain
     // Wren has a B mic on 12.
-    let usual: [(usize, usize); 12] = [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6), (7, 7), (8, 8), (9, 7), (10, 10), (11, 10)];
+    let usual: [(usize, usize); 12] = [
+        (0, 0),
+        (1, 1),
+        (2, 2),
+        (3, 3),
+        (4, 4),
+        (5, 5),
+        (6, 6),
+        (7, 7),
+        (8, 8),
+        (9, 7),
+        (10, 10),
+        (11, 10),
+    ];
     for (role, tx) in usual {
         p.mic.track_mut(rid[role]).tx = Some(tid[tx]);
     }
@@ -177,7 +247,10 @@ pub fn musical() -> Project {
     for (i, person) in pid.iter().enumerate() {
         let f = p.mic.fitting_mut(*person);
         f.capsule = p.capsules.get(i).map(|c| c.id);
-        f.position = ["forehead", "hairline", "cheek", "wig", "cheek", "forehead"].get(i).unwrap_or(&"forehead").to_string();
+        f.position = ["forehead", "hairline", "cheek", "wig", "cheek", "forehead"]
+            .get(i)
+            .unwrap_or(&"forehead")
+            .to_string();
     }
     p.mic.fitting_mut(pid[2]).capsule_b = Some(p.capsules[13].id);
 
@@ -194,14 +267,32 @@ pub fn musical() -> Project {
         id: cast_b,
         name: "Cast B".into(),
         notes: "Mia Fischer plays Mara".into(),
-        cast: vec![VariantCast { role: rid[0], person: pid[6] }, VariantCast { role: rid[10], person: pid[11] }],
+        cast: vec![
+            VariantCast {
+                role: rid[0],
+                person: pid[6],
+            },
+            VariantCast {
+                role: rid[10],
+                person: pid[11],
+            },
+        ],
     });
     let swing = p.alloc_id();
     p.mic.variants.push(CastVariant {
         id: swing,
         name: "Swing show".into(),
         notes: "Lukas Braun on for Tobias, Mia Fischer plays the Sailor".into(),
-        cast: vec![VariantCast { role: rid[1], person: pid[11] }, VariantCast { role: rid[11], person: pid[6] }],
+        cast: vec![
+            VariantCast {
+                role: rid[1],
+                person: pid[11],
+            },
+            VariantCast {
+                role: rid[11],
+                person: pid[6],
+            },
+        ],
     });
 
     // DCAs: leads on their own, the rest grouped.
@@ -259,27 +350,220 @@ pub fn band() -> Project {
         ("Henrik Jansen", "HJ", "Drums, click and playback"),
     ] {
         let id = p.alloc_id();
-        p.cast.push(Person { id, name: name.into(), short: short.into(), notes: notes.into(), ..Person::default() });
+        p.cast.push(Person {
+            id,
+            name: name.into(),
+            short: short.into(),
+            notes: notes.into(),
+            ..Person::default()
+        });
     }
     // Title, key, bpm, length (s), lead, line-up, light, sound, colour, notes.
-    type SongRow<'a> = (&'a str, &'a str, f64, f64, &'a str, &'a str, &'a str, &'a str, &'a str, &'a str);
+    type SongRow<'a> = (
+        &'a str,
+        &'a str,
+        f64,
+        f64,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+    );
     let songs: [SongRow; 16] = [
-        ("Paper Satellites", "E", 128.0, 222.0, "Ida", "Full band", "LX 10", "Snap 1", "", "Count-in from playback"),
-        ("Low Tide Radio", "A", 96.0, 248.0, "Ida", "Full band", "LX 12", "Snap 2", "", ""),
-        ("Glass Harbour", "F#m", 110.0, 265.0, "Ida", "Full band, Carla on synth bass", "LX 14", "Snap 3", "blue", ""),
-        ("Northbound", "D", 140.0, 201.0, "Malte", "Full band", "LX 16", "Snap 4", "", "Malte sings lead"),
-        ("Small Hours", "C", 72.0, 284.0, "Ida", "Ida and Carla only", "LX 20", "Snap 5", "purple", "Acoustic: band leaves the stage"),
-        ("Copper Lines", "G", 118.0, 236.0, "Ida", "Full band", "LX 22", "Snap 6", "", ""),
-        ("Weather Report", "Bb", 124.0, 213.0, "Ida", "Full band", "LX 24", "Snap 7", "", ""),
-        ("Static Bloom", "E", 132.0, 257.0, "Ida", "Full band, playback", "LX 26", "Snap 8", "orange", "Click on, strings from playback"),
-        ("The Long Way North", "Am", 88.0, 312.0, "Ida", "Full band", "LX 30", "Snap 9", "", ""),
-        ("Headlights", "B", 150.0, 189.0, "Ida", "Full band", "LX 32", "Snap 10", "", ""),
-        ("Ferris Wheel", "Eb", 104.0, 242.0, "Carla", "Full band", "LX 34", "Snap 11", "", "Carla sings lead"),
-        ("Signal Fires", "D", 126.0, 230.0, "Ida", "Full band", "LX 36", "Snap 12", "", ""),
-        ("Undertow", "C#m", 98.0, 274.0, "Ida", "Full band", "LX 38", "Snap 13", "", ""),
-        ("Postcards", "F", 116.0, 205.0, "Ida", "Full band", "LX 40", "Snap 14", "", ""),
-        ("Lighthouse Code", "A", 136.0, 228.0, "Ida", "Full band, playback", "LX 44", "Snap 15", "red", "Confetti at the last chorus"),
-        ("Goodnight, City", "G", 80.0, 296.0, "Ida", "Full band", "LX 50", "Snap 16", "", "Last song: house lights after"),
+        (
+            "Paper Satellites",
+            "E",
+            128.0,
+            222.0,
+            "Ida",
+            "Full band",
+            "LX 10",
+            "Snap 1",
+            "",
+            "Count-in from playback",
+        ),
+        (
+            "Low Tide Radio",
+            "A",
+            96.0,
+            248.0,
+            "Ida",
+            "Full band",
+            "LX 12",
+            "Snap 2",
+            "",
+            "",
+        ),
+        (
+            "Glass Harbour",
+            "F#m",
+            110.0,
+            265.0,
+            "Ida",
+            "Full band, Carla on synth bass",
+            "LX 14",
+            "Snap 3",
+            "blue",
+            "",
+        ),
+        (
+            "Northbound",
+            "D",
+            140.0,
+            201.0,
+            "Malte",
+            "Full band",
+            "LX 16",
+            "Snap 4",
+            "",
+            "Malte sings lead",
+        ),
+        (
+            "Small Hours",
+            "C",
+            72.0,
+            284.0,
+            "Ida",
+            "Ida and Carla only",
+            "LX 20",
+            "Snap 5",
+            "purple",
+            "Acoustic: band leaves the stage",
+        ),
+        (
+            "Copper Lines",
+            "G",
+            118.0,
+            236.0,
+            "Ida",
+            "Full band",
+            "LX 22",
+            "Snap 6",
+            "",
+            "",
+        ),
+        (
+            "Weather Report",
+            "Bb",
+            124.0,
+            213.0,
+            "Ida",
+            "Full band",
+            "LX 24",
+            "Snap 7",
+            "",
+            "",
+        ),
+        (
+            "Static Bloom",
+            "E",
+            132.0,
+            257.0,
+            "Ida",
+            "Full band, playback",
+            "LX 26",
+            "Snap 8",
+            "orange",
+            "Click on, strings from playback",
+        ),
+        (
+            "The Long Way North",
+            "Am",
+            88.0,
+            312.0,
+            "Ida",
+            "Full band",
+            "LX 30",
+            "Snap 9",
+            "",
+            "",
+        ),
+        (
+            "Headlights",
+            "B",
+            150.0,
+            189.0,
+            "Ida",
+            "Full band",
+            "LX 32",
+            "Snap 10",
+            "",
+            "",
+        ),
+        (
+            "Ferris Wheel",
+            "Eb",
+            104.0,
+            242.0,
+            "Carla",
+            "Full band",
+            "LX 34",
+            "Snap 11",
+            "",
+            "Carla sings lead",
+        ),
+        (
+            "Signal Fires",
+            "D",
+            126.0,
+            230.0,
+            "Ida",
+            "Full band",
+            "LX 36",
+            "Snap 12",
+            "",
+            "",
+        ),
+        (
+            "Undertow",
+            "C#m",
+            98.0,
+            274.0,
+            "Ida",
+            "Full band",
+            "LX 38",
+            "Snap 13",
+            "",
+            "",
+        ),
+        (
+            "Postcards",
+            "F",
+            116.0,
+            205.0,
+            "Ida",
+            "Full band",
+            "LX 40",
+            "Snap 14",
+            "",
+            "",
+        ),
+        (
+            "Lighthouse Code",
+            "A",
+            136.0,
+            228.0,
+            "Ida",
+            "Full band, playback",
+            "LX 44",
+            "Snap 15",
+            "red",
+            "Confetti at the last chorus",
+        ),
+        (
+            "Goodnight, City",
+            "G",
+            80.0,
+            296.0,
+            "Ida",
+            "Full band",
+            "LX 50",
+            "Snap 16",
+            "",
+            "Last song: house lights after",
+        ),
     ];
     let mut sid = Vec::new();
     for (title, key, bpm, len, lead, lineup, light, sound, color, notes) in songs {
@@ -304,13 +588,25 @@ pub fn band() -> Project {
         X(EntryKind, &'a str, f64, &'a str),
     }
     use Transition::{Attacca, Gap, Segue};
-    let list = |p: &mut Project, name: &str, venue: &str, date: &str, start: f64, gap: f64, items: &[E]| {
+    let list = |p: &mut Project,
+                name: &str,
+                venue: &str,
+                date: &str,
+                start: f64,
+                gap: f64,
+                items: &[E]| {
         let id = p.alloc_id();
         let mut entries = Vec::new();
         for it in items {
             let eid = p.alloc_id();
             entries.push(match it {
-                E::S(i, t) => Entry { id: eid, kind: EntryKind::Song, song: Some(sid[*i]), transition: *t, ..Entry::default() },
+                E::S(i, t) => Entry {
+                    id: eid,
+                    kind: EntryKind::Song,
+                    song: Some(sid[*i]),
+                    transition: *t,
+                    ..Entry::default()
+                },
                 E::X(k, title, len, notes) => Entry {
                     id: eid,
                     kind: *k,
@@ -341,15 +637,30 @@ pub fn band() -> Project {
         20.5 * 3600.0,
         25.0,
         &[
-            E::X(EntryKind::Announcement, "Intro from playback", 60.0, "House lights out on the first note"),
+            E::X(
+                EntryKind::Announcement,
+                "Intro from playback",
+                60.0,
+                "House lights out on the first note",
+            ),
             E::S(0, Attacca),
             E::S(1, Gap),
             E::S(2, Gap),
-            E::X(EntryKind::Announcement, "Hello, introduce the band", 90.0, ""),
+            E::X(
+                EntryKind::Announcement,
+                "Hello, introduce the band",
+                90.0,
+                "",
+            ),
             E::S(3, Gap),
             E::S(5, Segue),
             E::S(6, Gap),
-            E::X(EntryKind::Changeover, "Acoustic set-up", 120.0, "Two stools, acoustic guitar DI"),
+            E::X(
+                EntryKind::Changeover,
+                "Acoustic set-up",
+                120.0,
+                "Two stools, acoustic guitar DI",
+            ),
             E::S(4, Gap),
             E::S(8, Gap),
             E::X(EntryKind::Break, "Interval", 1200.0, ""),
@@ -396,10 +707,16 @@ pub fn band() -> Project {
 /// input split to FOH, monitors and the recording.
 fn band_patch(p: &mut Project) {
     use crate::model::Location;
-    use crate::patch::{Connector, Destination, Device, DeviceKind, Feed, Input, Link, LinkKind, Output, Stand};
+    use crate::patch::{
+        Connector, Destination, Device, DeviceKind, Feed, Input, Link, LinkKind, Output, Stand,
+    };
     let loc = |p: &mut Project, name: &str| {
         let id = p.alloc_id();
-        p.locations.push(Location { id, name: name.into(), ..Location::default() });
+        p.locations.push(Location {
+            id,
+            name: name.into(),
+            ..Location::default()
+        });
         id
     };
     let riser = loc(p, "Drum riser");
@@ -421,15 +738,78 @@ fn band_patch(p: &mut Project) {
         });
         id
     };
-    let sb1 = dev(p, "SB1", DeviceKind::Stagebox, riser, "Analog stagebox 16/8", 16, 8, Connector::Xlr);
-    let sb2 = dev(p, "SB2", DeviceKind::Stagebox, right, "Dante stagebox 32/16", 32, 16, Connector::Xlr);
-    let foh = dev(p, "FOH", DeviceKind::Console, foh_at, "Digital console", 64, 32, Connector::Network);
-    let mon = dev(p, "MON", DeviceKind::Console, mon_at, "Digital console", 64, 32, Connector::Network);
-    let rec = dev(p, "REC", DeviceKind::Recorder, foh_at, "Multitrack recorder", 64, 0, Connector::Network);
-    let iem = dev(p, "IEM rack", DeviceKind::Iem, mon_at, "4 stereo IEM transmitters", 4, 4, Connector::Xlr);
+    let sb1 = dev(
+        p,
+        "SB1",
+        DeviceKind::Stagebox,
+        riser,
+        "Analog stagebox 16/8",
+        16,
+        8,
+        Connector::Xlr,
+    );
+    let sb2 = dev(
+        p,
+        "SB2",
+        DeviceKind::Stagebox,
+        right,
+        "Dante stagebox 32/16",
+        32,
+        16,
+        Connector::Xlr,
+    );
+    let foh = dev(
+        p,
+        "FOH",
+        DeviceKind::Console,
+        foh_at,
+        "Digital console",
+        64,
+        32,
+        Connector::Network,
+    );
+    let mon = dev(
+        p,
+        "MON",
+        DeviceKind::Console,
+        mon_at,
+        "Digital console",
+        64,
+        32,
+        Connector::Network,
+    );
+    let rec = dev(
+        p,
+        "REC",
+        DeviceKind::Recorder,
+        foh_at,
+        "Multitrack recorder",
+        64,
+        0,
+        Connector::Network,
+    );
+    let iem = dev(
+        p,
+        "IEM rack",
+        DeviceKind::Iem,
+        mon_at,
+        "4 stereo IEM transmitters",
+        4,
+        4,
+        Connector::Xlr,
+    );
     let link = |p: &mut Project, name: &str, kind, from, to, ch, len: &str| {
         let id = p.alloc_id();
-        p.patch.links.push(Link { id, name: name.into(), kind, from: Some(from), to: Some(to), channels: ch, length: len.into(), ..Link::default() });
+        p.patch.links.push(Link {
+            id,
+            name: name.into(),
+            kind,
+            from: Some(from),
+            to: Some(to),
+            channels: ch,
+            length: len.into(),
+            ..Link::default()
+        });
         id
     };
     link(p, "MC1", LinkKind::Multicore, sb1, foh, 16, "40 m");
@@ -438,32 +818,257 @@ fn band_patch(p: &mut Project) {
     // Name, source, mic, stand, 48V, stagebox (1/2), player, colour.
     type InRow<'a> = (&'a str, &'a str, &'a str, Stand, bool, u8, &'a str, &'a str);
     let inputs: [InRow; 26] = [
-        ("Kick in", "Kick", "Beta 91", Stand::Floor, true, 1, "HJ", "red"),
-        ("Kick out", "Kick", "D112", Stand::Small, false, 1, "HJ", "red"),
-        ("Snare top", "Snare", "SM57", Stand::Clamp, false, 1, "HJ", "red"),
-        ("Snare bottom", "Snare", "SM57", Stand::Clamp, false, 1, "HJ", "red"),
-        ("Hi-hat", "Hi-hat", "KM184", Stand::Small, true, 1, "HJ", "red"),
-        ("Tom 1", "Rack tom", "e604", Stand::Clamp, false, 1, "HJ", "red"),
-        ("Tom 2", "Floor tom", "e604", Stand::Clamp, false, 1, "HJ", "red"),
-        ("OH L", "Overhead", "C414", Stand::Tall, true, 1, "HJ", "red"),
-        ("OH R", "Overhead", "C414", Stand::Tall, true, 1, "HJ", "red"),
+        (
+            "Kick in",
+            "Kick",
+            "Beta 91",
+            Stand::Floor,
+            true,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Kick out",
+            "Kick",
+            "D112",
+            Stand::Small,
+            false,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Snare top",
+            "Snare",
+            "SM57",
+            Stand::Clamp,
+            false,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Snare bottom",
+            "Snare",
+            "SM57",
+            Stand::Clamp,
+            false,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Hi-hat",
+            "Hi-hat",
+            "KM184",
+            Stand::Small,
+            true,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Tom 1",
+            "Rack tom",
+            "e604",
+            Stand::Clamp,
+            false,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "Tom 2",
+            "Floor tom",
+            "e604",
+            Stand::Clamp,
+            false,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "OH L",
+            "Overhead",
+            "C414",
+            Stand::Tall,
+            true,
+            1,
+            "HJ",
+            "red",
+        ),
+        (
+            "OH R",
+            "Overhead",
+            "C414",
+            Stand::Tall,
+            true,
+            1,
+            "HJ",
+            "red",
+        ),
         ("Bass DI", "Bass", "DI", Stand::None, false, 1, "YD", "blue"),
-        ("Bass mic", "Bass cab", "MD421", Stand::Small, false, 1, "YD", "blue"),
-        ("Gtr 1", "Electric guitar cab", "e906", Stand::None, false, 2, "MR", "green"),
-        ("Gtr 2", "Electric guitar cab", "SM57", Stand::Small, false, 2, "MR", "green"),
-        ("Ac gtr", "Acoustic guitar", "DI", Stand::None, false, 2, "IL", "yellow"),
-        ("Keys L", "Stage piano", "DI", Stand::None, false, 2, "CV", "purple"),
-        ("Keys R", "Stage piano", "DI", Stand::None, false, 2, "CV", "purple"),
-        ("Synth L", "Synth", "DI", Stand::None, false, 2, "CV", "purple"),
-        ("Synth R", "Synth", "DI", Stand::None, false, 2, "CV", "purple"),
-        ("PB L", "Playback", "DI", Stand::None, false, 1, "HJ", "orange"),
-        ("PB R", "Playback", "DI", Stand::None, false, 1, "HJ", "orange"),
-        ("Click", "Click (monitors only)", "DI", Stand::None, false, 1, "HJ", "orange"),
-        ("Vox Ida", "Lead vocal", "SM58", Stand::Tall, false, 2, "IL", "yellow"),
-        ("BV Malte", "Backing vocal", "SM58", Stand::Tall, false, 2, "MR", "green"),
-        ("BV Carla", "Backing vocal", "SM58", Stand::Tall, false, 2, "CV", "purple"),
-        ("Spare vox", "Spare vocal", "SM58", Stand::Tall, false, 2, "", ""),
-        ("Talkback", "MON talkback", "SM58", Stand::None, false, 2, "", ""),
+        (
+            "Bass mic",
+            "Bass cab",
+            "MD421",
+            Stand::Small,
+            false,
+            1,
+            "YD",
+            "blue",
+        ),
+        (
+            "Gtr 1",
+            "Electric guitar cab",
+            "e906",
+            Stand::None,
+            false,
+            2,
+            "MR",
+            "green",
+        ),
+        (
+            "Gtr 2",
+            "Electric guitar cab",
+            "SM57",
+            Stand::Small,
+            false,
+            2,
+            "MR",
+            "green",
+        ),
+        (
+            "Ac gtr",
+            "Acoustic guitar",
+            "DI",
+            Stand::None,
+            false,
+            2,
+            "IL",
+            "yellow",
+        ),
+        (
+            "Keys L",
+            "Stage piano",
+            "DI",
+            Stand::None,
+            false,
+            2,
+            "CV",
+            "purple",
+        ),
+        (
+            "Keys R",
+            "Stage piano",
+            "DI",
+            Stand::None,
+            false,
+            2,
+            "CV",
+            "purple",
+        ),
+        (
+            "Synth L",
+            "Synth",
+            "DI",
+            Stand::None,
+            false,
+            2,
+            "CV",
+            "purple",
+        ),
+        (
+            "Synth R",
+            "Synth",
+            "DI",
+            Stand::None,
+            false,
+            2,
+            "CV",
+            "purple",
+        ),
+        (
+            "PB L",
+            "Playback",
+            "DI",
+            Stand::None,
+            false,
+            1,
+            "HJ",
+            "orange",
+        ),
+        (
+            "PB R",
+            "Playback",
+            "DI",
+            Stand::None,
+            false,
+            1,
+            "HJ",
+            "orange",
+        ),
+        (
+            "Click",
+            "Click (monitors only)",
+            "DI",
+            Stand::None,
+            false,
+            1,
+            "HJ",
+            "orange",
+        ),
+        (
+            "Vox Ida",
+            "Lead vocal",
+            "SM58",
+            Stand::Tall,
+            false,
+            2,
+            "IL",
+            "yellow",
+        ),
+        (
+            "BV Malte",
+            "Backing vocal",
+            "SM58",
+            Stand::Tall,
+            false,
+            2,
+            "MR",
+            "green",
+        ),
+        (
+            "BV Carla",
+            "Backing vocal",
+            "SM58",
+            Stand::Tall,
+            false,
+            2,
+            "CV",
+            "purple",
+        ),
+        (
+            "Spare vox",
+            "Spare vocal",
+            "SM58",
+            Stand::Tall,
+            false,
+            2,
+            "",
+            "",
+        ),
+        (
+            "Talkback",
+            "MON talkback",
+            "SM58",
+            Stand::None,
+            false,
+            2,
+            "",
+            "",
+        ),
     ];
     let (mut p1, mut p2) = (0, 0);
     for (k, (name, source, mic, stand, phantom, sb, who, color)) in inputs.iter().enumerate() {
@@ -476,9 +1081,21 @@ fn band_patch(p: &mut Project) {
             p2 += 1;
             (sb2, p2, Some(p2))
         };
-        let mut feeds = vec![Feed { device: foh, channel: no }, Feed { device: mon, channel: no }];
+        let mut feeds = vec![
+            Feed {
+                device: foh,
+                channel: no,
+            },
+            Feed {
+                device: mon,
+                channel: no,
+            },
+        ];
         if *name != "Click" && *name != "Talkback" {
-            feeds.push(Feed { device: rec, channel: no });
+            feeds.push(Feed {
+                device: rec,
+                channel: no,
+            });
         }
         if *name == "Click" {
             feeds.retain(|f| f.device == mon);
@@ -518,20 +1135,150 @@ fn band_patch(p: &mut Project) {
     }
 
     // Name, desk, bus, device, port, destination, target, for, mix notes.
-    type OutRow<'a> = (&'a str, Id, &'a str, Id, u32, Destination, &'a str, &'a str, &'a str);
+    type OutRow<'a> = (
+        &'a str,
+        Id,
+        &'a str,
+        Id,
+        u32,
+        Destination,
+        &'a str,
+        &'a str,
+        &'a str,
+    );
     let outs: [OutRow; 12] = [
-        ("PA L", foh, "Main L", sb2, 1, Destination::Pa, "Main hang left", "", ""),
-        ("PA R", foh, "Main R", sb2, 2, Destination::Pa, "Main hang right", "", ""),
-        ("Subs", foh, "Matrix 1", sb2, 3, Destination::Pa, "Sub array", "", ""),
-        ("Front fill", foh, "Matrix 2", sb2, 4, Destination::Pa, "Front fills", "", ""),
-        ("Wedge Malte", mon, "Mix 1", sb2, 5, Destination::Monitor, "Wedge DS left", "MR", "Guitars, vocal, some kick"),
-        ("Wedge Yusuf", mon, "Mix 2", sb1, 1, Destination::Monitor, "Wedge by the bass amp", "YD", "Kick, snare, click"),
-        ("Drum fill", mon, "Mix 3", sb1, 2, Destination::Monitor, "Drum sub and top", "HJ", "Bass, keys, kick"),
-        ("Sidefill", mon, "Mix 4/5", sb2, 6, Destination::Monitor, "Sidefills L and R", "", "Vocals, guitars"),
-        ("IEM Ida", mon, "Mix 7/8", iem, 1, Destination::Iem, "IEM 1", "IL", "Lots of vocal, acoustic, no click"),
-        ("IEM Carla", mon, "Mix 9/10", iem, 2, Destination::Iem, "IEM 2", "CV", "Keys, vocals, click"),
-        ("IEM Henrik", mon, "Mix 11/12", iem, 3, Destination::Iem, "IEM 3", "HJ", "Click loud, bass, playback"),
-        ("Broadcast", foh, "Matrix 3/4", rec, 1, Destination::Broadcast, "Stream feed", "", "Mix minus talk"),
+        (
+            "PA L",
+            foh,
+            "Main L",
+            sb2,
+            1,
+            Destination::Pa,
+            "Main hang left",
+            "",
+            "",
+        ),
+        (
+            "PA R",
+            foh,
+            "Main R",
+            sb2,
+            2,
+            Destination::Pa,
+            "Main hang right",
+            "",
+            "",
+        ),
+        (
+            "Subs",
+            foh,
+            "Matrix 1",
+            sb2,
+            3,
+            Destination::Pa,
+            "Sub array",
+            "",
+            "",
+        ),
+        (
+            "Front fill",
+            foh,
+            "Matrix 2",
+            sb2,
+            4,
+            Destination::Pa,
+            "Front fills",
+            "",
+            "",
+        ),
+        (
+            "Wedge Malte",
+            mon,
+            "Mix 1",
+            sb2,
+            5,
+            Destination::Monitor,
+            "Wedge DS left",
+            "MR",
+            "Guitars, vocal, some kick",
+        ),
+        (
+            "Wedge Yusuf",
+            mon,
+            "Mix 2",
+            sb1,
+            1,
+            Destination::Monitor,
+            "Wedge by the bass amp",
+            "YD",
+            "Kick, snare, click",
+        ),
+        (
+            "Drum fill",
+            mon,
+            "Mix 3",
+            sb1,
+            2,
+            Destination::Monitor,
+            "Drum sub and top",
+            "HJ",
+            "Bass, keys, kick",
+        ),
+        (
+            "Sidefill",
+            mon,
+            "Mix 4/5",
+            sb2,
+            6,
+            Destination::Monitor,
+            "Sidefills L and R",
+            "",
+            "Vocals, guitars",
+        ),
+        (
+            "IEM Ida",
+            mon,
+            "Mix 7/8",
+            iem,
+            1,
+            Destination::Iem,
+            "IEM 1",
+            "IL",
+            "Lots of vocal, acoustic, no click",
+        ),
+        (
+            "IEM Carla",
+            mon,
+            "Mix 9/10",
+            iem,
+            2,
+            Destination::Iem,
+            "IEM 2",
+            "CV",
+            "Keys, vocals, click",
+        ),
+        (
+            "IEM Henrik",
+            mon,
+            "Mix 11/12",
+            iem,
+            3,
+            Destination::Iem,
+            "IEM 3",
+            "HJ",
+            "Click loud, bass, playback",
+        ),
+        (
+            "Broadcast",
+            foh,
+            "Matrix 3/4",
+            rec,
+            1,
+            Destination::Broadcast,
+            "Stream feed",
+            "",
+            "Mix minus talk",
+        ),
     ];
     for (name, desk, bus, device, port, dest, target, who, mix) in outs {
         let id = p.alloc_id();
@@ -567,7 +1314,11 @@ fn band_plans(p: &mut Project) {
     use crate::plans::*;
     use crate::stage::{StageItem, StagePlot, Symbol};
     use crate::time::parse_clock;
-    let ch = |p: &Project, nos: &[u32]| -> Vec<Id> { nos.iter().filter_map(|n| p.patch.inputs.iter().find(|i| i.no == *n).map(|i| i.id)).collect() };
+    let ch = |p: &Project, nos: &[u32]| -> Vec<Id> {
+        nos.iter()
+            .filter_map(|n| p.patch.inputs.iter().find(|i| i.no == *n).map(|i| i.id))
+            .collect()
+    };
 
     // Stage plot: 12 x 8 m, audience at the bottom.
     let id = p.add_plan(PlanType::StagePlot);
@@ -575,20 +1326,52 @@ fn band_plans(p: &mut Project) {
     type ItemRow<'a> = (Symbol, f64, f64, f64, &'a str, &'a [u32], &'a str);
     let rows: [ItemRow; 30] = [
         (Symbol::Riser, 6.0, 2.0, 0.0, "", &[], ""),
-        (Symbol::Drums, 6.0, 1.8, 0.0, "Drums", &[1, 2, 3, 4, 5, 6, 7], "red"),
+        (
+            Symbol::Drums,
+            6.0,
+            1.8,
+            0.0,
+            "Drums",
+            &[1, 2, 3, 4, 5, 6, 7],
+            "red",
+        ),
         (Symbol::MicStand, 4.9, 1.3, 0.0, "OH L", &[8], "red"),
         (Symbol::MicStand, 7.1, 1.3, 0.0, "OH R", &[9], "red"),
-        (Symbol::DiBox, 7.9, 3.4, 0.0, "Playback", &[19, 20, 21], "orange"),
+        (
+            Symbol::DiBox,
+            7.9,
+            3.4,
+            0.0,
+            "Playback",
+            &[19, 20, 21],
+            "orange",
+        ),
         (Symbol::Speaker, 8.1, 1.0, 0.0, "Drum fill", &[], ""),
         (Symbol::BassAmp, 9.3, 1.6, 0.0, "Bass amp", &[11], "blue"),
         (Symbol::DiBox, 9.3, 2.6, 0.0, "", &[10], "blue"),
         (Symbol::Person, 9.3, 4.2, 0.0, "Yusuf (bass)", &[], ""),
         (Symbol::Wedge, 9.3, 5.4, 180.0, "Wedge Yusuf", &[], ""),
-        (Symbol::GuitarAmp, 3.2, 1.2, 0.0, "Guitar amp", &[12, 13], "green"),
+        (
+            Symbol::GuitarAmp,
+            3.2,
+            1.2,
+            0.0,
+            "Guitar amp",
+            &[12, 13],
+            "green",
+        ),
         (Symbol::Person, 3.4, 4.4, 0.0, "Malte (guitar)", &[], ""),
         (Symbol::MicStand, 3.4, 5.4, 0.0, "", &[23], "green"),
         (Symbol::Wedge, 3.4, 6.6, 0.0, "Wedge Malte", &[], ""),
-        (Symbol::Keys, 1.4, 3.6, 90.0, "Keys", &[15, 16, 17, 18], "purple"),
+        (
+            Symbol::Keys,
+            1.4,
+            3.6,
+            90.0,
+            "Keys",
+            &[15, 16, 17, 18],
+            "purple",
+        ),
         (Symbol::Person, 2.3, 3.6, 0.0, "Carla", &[], ""),
         (Symbol::MicStand, 2.3, 4.6, 0.0, "", &[24], "purple"),
         (Symbol::Person, 6.0, 5.0, 0.0, "Ida", &[], ""),
@@ -619,28 +1402,150 @@ fn band_plans(p: &mut Project) {
     }
     if let Some(plan) = p.plan_mut(id) {
         plan.notes = "Drum riser 3 x 2 m, 40 cm high, carpeted. Power: 230 V Schuko, separate circuit for backline.".into();
-        plan.kind = PlanKind::StagePlot(StagePlot { width: 12.0, depth: 8.0, items, ..StagePlot::default() });
+        plan.kind = PlanKind::StagePlot(StagePlot {
+            width: 12.0,
+            depth: 8.0,
+            items,
+            ..StagePlot::default()
+        });
     }
 
     // Run of show.
     let id = p.add_plan(PlanType::RunOfShow);
     p.rename_plan(id, "Show day");
     // Start, length (min), what, who, where, cue, notes, colour.
-    type CueRow<'a> = (&'a str, f64, &'a str, &'a str, &'a str, &'a str, &'a str, &'a str);
+    type CueRow<'a> = (
+        &'a str,
+        f64,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+    );
     let cues: [CueRow; 13] = [
-        ("10:00", 90.0, "Load in", "All crew", "Loading dock", "", "Truck at dock 2", ""),
-        ("", 90.0, "PA and backline up", "Sound, backline", "Stage", "", "", ""),
+        (
+            "10:00",
+            90.0,
+            "Load in",
+            "All crew",
+            "Loading dock",
+            "",
+            "Truck at dock 2",
+            "",
+        ),
+        (
+            "",
+            90.0,
+            "PA and backline up",
+            "Sound, backline",
+            "Stage",
+            "",
+            "",
+            "",
+        ),
         ("13:00", 60.0, "Lunch", "Crew", "Catering", "", "", "green"),
-        ("14:00", 45.0, "Line check", "FOH, MON, backline", "Stage", "", "Inputs 1–26", ""),
-        ("", 75.0, "Soundcheck", "Band", "Stage", "", "Start with Small Hours", "blue"),
-        ("16:00", 30.0, "Support soundcheck", "Support band", "Stage", "", "", ""),
-        ("17:30", 60.0, "Dinner", "Band and crew", "Catering", "", "", "green"),
-        ("19:00", 30.0, "Doors", "Venue", "Foyer", "Walk-in music", "", "yellow"),
-        ("19:30", 35.0, "Support", "Support band", "Stage", "", "", ""),
-        ("", 25.0, "Changeover", "Backline", "Stage", "Walk-in music", "", ""),
-        ("20:30", 95.0, "Northbound Static", "Band", "Stage", "Intro from playback", "Encore in the set", "orange"),
-        ("", 15.0, "Walk-out", "Venue", "", "Outro music, house lights", "", ""),
-        ("23:00", 90.0, "Load out", "All crew", "Loading dock", "", "Curfew 23:30 for noise", ""),
+        (
+            "14:00",
+            45.0,
+            "Line check",
+            "FOH, MON, backline",
+            "Stage",
+            "",
+            "Inputs 1–26",
+            "",
+        ),
+        (
+            "",
+            75.0,
+            "Soundcheck",
+            "Band",
+            "Stage",
+            "",
+            "Start with Small Hours",
+            "blue",
+        ),
+        (
+            "16:00",
+            30.0,
+            "Support soundcheck",
+            "Support band",
+            "Stage",
+            "",
+            "",
+            "",
+        ),
+        (
+            "17:30",
+            60.0,
+            "Dinner",
+            "Band and crew",
+            "Catering",
+            "",
+            "",
+            "green",
+        ),
+        (
+            "19:00",
+            30.0,
+            "Doors",
+            "Venue",
+            "Foyer",
+            "Walk-in music",
+            "",
+            "yellow",
+        ),
+        (
+            "19:30",
+            35.0,
+            "Support",
+            "Support band",
+            "Stage",
+            "",
+            "",
+            "",
+        ),
+        (
+            "",
+            25.0,
+            "Changeover",
+            "Backline",
+            "Stage",
+            "Walk-in music",
+            "",
+            "",
+        ),
+        (
+            "20:30",
+            95.0,
+            "Northbound Static",
+            "Band",
+            "Stage",
+            "Intro from playback",
+            "Encore in the set",
+            "orange",
+        ),
+        (
+            "",
+            15.0,
+            "Walk-out",
+            "Venue",
+            "",
+            "Outro music, house lights",
+            "",
+            "",
+        ),
+        (
+            "23:00",
+            90.0,
+            "Load out",
+            "All crew",
+            "Loading dock",
+            "",
+            "Curfew 23:30 for noise",
+            "",
+        ),
     ];
     let rows: Vec<Cue> = cues
         .iter()
@@ -666,13 +1571,62 @@ fn band_plans(p: &mut Project) {
     add_cast(p, id);
     // Name, function, group, company, phone, email.
     let crew: [(&str, &str, &str, &str, &str, &str); 7] = [
-        ("Sanne Albers", "Tour manager", "Crew", "Northbound Static", "+49 151 0000 0101", "tm@example.com"),
-        ("Jonas Petrov", "FOH engineer", "Crew", "Northbound Static", "+49 151 0000 0102", "foh@example.com"),
-        ("Lea Kowalski", "Monitor engineer", "Crew", "Northbound Static", "+49 151 0000 0103", "mon@example.com"),
-        ("Bram de Wit", "Backline tech", "Crew", "Northbound Static", "+49 151 0000 0104", ""),
-        ("Nora Feld", "Production manager", "Venue", "Kulturhalle", "+49 30 0000 0201", "production@example.com"),
-        ("Timo Brandt", "House technician", "Venue", "Kulturhalle", "+49 30 0000 0202", ""),
-        ("Elif Aydin", "Promoter rep", "Promoter", "Static Shows", "+49 160 0000 0301", "promo@example.com"),
+        (
+            "Sanne Albers",
+            "Tour manager",
+            "Crew",
+            "Northbound Static",
+            "+49 151 0000 0101",
+            "tm@example.com",
+        ),
+        (
+            "Jonas Petrov",
+            "FOH engineer",
+            "Crew",
+            "Northbound Static",
+            "+49 151 0000 0102",
+            "foh@example.com",
+        ),
+        (
+            "Lea Kowalski",
+            "Monitor engineer",
+            "Crew",
+            "Northbound Static",
+            "+49 151 0000 0103",
+            "mon@example.com",
+        ),
+        (
+            "Bram de Wit",
+            "Backline tech",
+            "Crew",
+            "Northbound Static",
+            "+49 151 0000 0104",
+            "",
+        ),
+        (
+            "Nora Feld",
+            "Production manager",
+            "Venue",
+            "Kulturhalle",
+            "+49 30 0000 0201",
+            "production@example.com",
+        ),
+        (
+            "Timo Brandt",
+            "House technician",
+            "Venue",
+            "Kulturhalle",
+            "+49 30 0000 0202",
+            "",
+        ),
+        (
+            "Elif Aydin",
+            "Promoter rep",
+            "Promoter",
+            "Static Shows",
+            "+49 160 0000 0301",
+            "promo@example.com",
+        ),
     ];
     let rows: Vec<Contact> = crew
         .iter()
@@ -700,14 +1654,31 @@ fn band_plans(p: &mut Project) {
     refresh_packlist(p, id);
     let own: [(&str, &str, u32, &str); 5] = [
         ("Consumables", "Gaffer tape, black", 6, "Workbox"),
-        ("Consumables", "Spare strings (guitar, bass)", 4, "Backline case"),
+        (
+            "Consumables",
+            "Spare strings (guitar, bass)",
+            4,
+            "Backline case",
+        ),
         ("Consumables", "9 V batteries", 20, "Workbox"),
-        ("Paper", "Setlists, input lists, stage plots", 10, "Office case"),
+        (
+            "Paper",
+            "Setlists, input lists, stage plots",
+            10,
+            "Office case",
+        ),
         ("Tools", "Drum key, multitool, torch", 1, "Workbox"),
     ];
     let rows: Vec<PackRow> = own
         .iter()
-        .map(|(group, what, count, case)| PackRow { id: p.alloc_id(), group: (*group).into(), what: (*what).into(), count: *count, case: (*case).into(), ..PackRow::default() })
+        .map(|(group, what, count, case)| PackRow {
+            id: p.alloc_id(),
+            group: (*group).into(),
+            what: (*what).into(),
+            count: *count,
+            case: (*case).into(),
+            ..PackRow::default()
+        })
         .collect();
     if let Some(PlanKind::Packlist(k)) = p.plan_mut(id).map(|x| &mut x.kind) {
         for (i, r) in k.rows.iter_mut().enumerate() {
@@ -729,20 +1700,69 @@ fn band_plans(p: &mut Project) {
     ];
     let channels: Vec<IcChannel> = chans
         .iter()
-        .map(|(name, kind, no, notes)| IcChannel { id: p.alloc_id(), name: (*name).into(), kind: *kind, number: (*no).into(), notes: (*notes).into(), ..IcChannel::default() })
+        .map(|(name, kind, no, notes)| IcChannel {
+            id: p.alloc_id(),
+            name: (*name).into(),
+            kind: *kind,
+            number: (*no).into(),
+            notes: (*notes).into(),
+            ..IcChannel::default()
+        })
         .collect();
     let c: Vec<Id> = channels.iter().map(|x| x.id).collect();
     use Access::{Listen, Talk};
     // Name, position, device, group, access per channel.
     type UserRow<'a> = (&'a str, &'a str, &'a str, &'a str, [Option<Access>; 4]);
     let users: [UserRow; 7] = [
-        ("Sanne Albers", "Tour manager", "Beltpack wireless", "Band crew", [Some(Talk), None, Some(Talk), Some(Listen)]),
-        ("Jonas Petrov", "FOH", "Desk station", "Sound", [Some(Talk), Some(Talk), Some(Listen), None]),
-        ("Lea Kowalski", "Monitor world", "Desk station", "Sound", [Some(Talk), Some(Talk), Some(Talk), None]),
-        ("Bram de Wit", "Stage left", "Beltpack wireless", "Band crew", [Some(Listen), None, Some(Talk), None]),
-        ("Lighting", "FOH", "Beltpack wired", "Venue", [Some(Talk), None, Some(Listen), None]),
-        ("Timo Brandt", "Stage manager desk", "Beltpack wired", "Venue", [Some(Talk), Some(Listen), Some(Talk), Some(Talk)]),
-        ("Security lead", "Front of stage", "Radio", "Venue", [None, None, None, Some(Talk)]),
+        (
+            "Sanne Albers",
+            "Tour manager",
+            "Beltpack wireless",
+            "Band crew",
+            [Some(Talk), None, Some(Talk), Some(Listen)],
+        ),
+        (
+            "Jonas Petrov",
+            "FOH",
+            "Desk station",
+            "Sound",
+            [Some(Talk), Some(Talk), Some(Listen), None],
+        ),
+        (
+            "Lea Kowalski",
+            "Monitor world",
+            "Desk station",
+            "Sound",
+            [Some(Talk), Some(Talk), Some(Talk), None],
+        ),
+        (
+            "Bram de Wit",
+            "Stage left",
+            "Beltpack wireless",
+            "Band crew",
+            [Some(Listen), None, Some(Talk), None],
+        ),
+        (
+            "Lighting",
+            "FOH",
+            "Beltpack wired",
+            "Venue",
+            [Some(Talk), None, Some(Listen), None],
+        ),
+        (
+            "Timo Brandt",
+            "Stage manager desk",
+            "Beltpack wired",
+            "Venue",
+            [Some(Talk), Some(Listen), Some(Talk), Some(Talk)],
+        ),
+        (
+            "Security lead",
+            "Front of stage",
+            "Radio",
+            "Venue",
+            [None, None, None, Some(Talk)],
+        ),
     ];
     let people: Vec<IcUser> = users
         .iter()
@@ -752,7 +1772,16 @@ fn band_plans(p: &mut Project) {
             position: (*pos).into(),
             device: (*dev).into(),
             group: (*group).into(),
-            access: acc.iter().zip(&c).filter_map(|(a, ch)| a.map(|access| IcAccess { channel: *ch, access })).collect(),
+            access: acc
+                .iter()
+                .zip(&c)
+                .filter_map(|(a, ch)| {
+                    a.map(|access| IcAccess {
+                        channel: *ch,
+                        access,
+                    })
+                })
+                .collect(),
             ..IcUser::default()
         })
         .collect();
@@ -772,7 +1801,13 @@ fn band_plans(p: &mut Project) {
         ("Picked up", FreeKind::Check, "", 70.0),
     ]
     .iter()
-    .map(|(name, kind, options, width)| FreeCol { id: p.alloc_id(), name: (*name).into(), kind: *kind, options: (*options).into(), width: *width })
+    .map(|(name, kind, options, width)| FreeCol {
+        id: p.alloc_id(),
+        name: (*name).into(),
+        kind: *kind,
+        options: (*options).into(),
+        width: *width,
+    })
     .collect();
     let guests: [[&str; 5]; 5] = [
         ["Mara Lindqvist", "2", "Guest", "Ida", "yes"],
@@ -783,7 +1818,10 @@ fn band_plans(p: &mut Project) {
     ];
     let mut rows = Vec::new();
     for g in guests {
-        let mut r = FreeRow { id: p.alloc_id(), cells: Vec::new() };
+        let mut r = FreeRow {
+            id: p.alloc_id(),
+            cells: Vec::new(),
+        };
         for (c, v) in cols.iter().zip(g) {
             r.put(c.id, v.into());
         }
@@ -806,7 +1844,13 @@ mod tests {
         assert_eq!(p.cast.len(), 12);
         assert_eq!(p.scenes.len(), 15);
         assert_eq!(p.transmitters.len(), 16);
-        assert_eq!(p.transmitters.iter().filter(|t| t.status == TxStatus::Spare).count(), 2);
+        assert_eq!(
+            p.transmitters
+                .iter()
+                .filter(|t| t.status == TxStatus::Spare)
+                .count(),
+            2
+        );
         let v = MicView::build(&p);
         assert!(v.swaps.len() >= 3, "{:?}", v.swaps);
         let msgs: Vec<String> = v.problems.iter().map(|x| x.message(&p)).collect();
@@ -815,7 +1859,12 @@ mod tests {
             let mut q = p.clone();
             q.mic.variant = Some(var.id);
             let v = MicView::build(&q);
-            let bad: Vec<String> = v.problems.iter().filter(|x| !matches!(x, Problem::SwapTooShort { .. })).map(|x| x.message(&q)).collect();
+            let bad: Vec<String> = v
+                .problems
+                .iter()
+                .filter(|x| !matches!(x, Problem::SwapTooShort { .. }))
+                .map(|x| x.message(&q))
+                .collect();
             assert!(bad.is_empty(), "{}: {bad:#?}", var.name);
         }
         // The one intended problem: the swap after 1.2 is too short.
@@ -834,17 +1883,29 @@ mod tests {
         assert_eq!(p.setlists.len(), 2);
         let club = timing(&p, &p.setlists[0]);
         assert_eq!(club.songs, 16);
-        assert_eq!(club.parts.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["Set 1", "Set 2", "Encore"]);
+        assert_eq!(
+            club.parts
+                .iter()
+                .map(|x| x.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Set 1", "Set 2", "Encore"]
+        );
         assert_eq!(club.unknown, 0);
         let fest = timing(&p, &p.setlists[1]);
         // A festival slot of about 45 minutes.
         assert!((2400.0..2900.0).contains(&fest.total), "{}", fest.total);
         // The patch is clean, every input is split.
         let probs = crate::patch::check(&p);
-        assert!(probs.is_empty(), "{:#?}", probs.iter().map(|x| x.message(&p)).collect::<Vec<_>>());
+        assert!(
+            probs.is_empty(),
+            "{:#?}",
+            probs.iter().map(|x| x.message(&p)).collect::<Vec<_>>()
+        );
         assert_eq!(p.patch.inputs.len(), 26);
         assert!(p.patch.inputs.iter().filter(|i| i.feeds.len() == 3).count() >= 20);
-        assert!(crate::patch::pack_list(&p).iter().any(|x| x.what == "DI box" && x.count == 9));
+        assert!(crate::patch::pack_list(&p)
+            .iter()
+            .any(|x| x.what == "DI box" && x.count == 9));
         // Shared songs: one library entry used in both.
         assert_eq!(p.song_uses(p.songs[0].id), 2);
         let text = crate::project::to_string(&p).unwrap();

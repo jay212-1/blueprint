@@ -5,12 +5,12 @@ use crate::settings::{self, Settings};
 use crate::table::TableState;
 use crate::theme;
 use bp_core::document::Document;
-use bp_core::model::Project;
-use bp_core::project;
 use bp_core::mic::MicView;
 use bp_core::mic_grid::MicSheet;
-use bp_core::patch_grid::PatchSheet;
 use bp_core::model::Id;
+use bp_core::model::Project;
+use bp_core::patch_grid::PatchSheet;
+use bp_core::project;
 use bp_core::sheet::Sheet;
 use egui::{Color32, Key, KeyboardShortcut, Modifiers, RichText, ViewportCommand};
 use std::collections::HashMap;
@@ -213,7 +213,11 @@ impl App {
                     }
                 }
             }
-            Err(e) => self.modal = Some(Modal::Message(format!("Could not open the project.\n\n{e}"))),
+            Err(e) => {
+                self.modal = Some(Modal::Message(format!(
+                    "Could not open the project.\n\n{e}"
+                )))
+            }
         }
     }
 
@@ -384,8 +388,17 @@ impl App {
         }
         // Files dropped on the window or handed over by the system.
         let mut files = crate::open_files::take();
-        files.extend(ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()));
-        if let Some(p) = files.into_iter().find(|p| p.extension().and_then(|e| e.to_str()) == Some(project::EXTENSION)) {
+        files.extend(ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect::<Vec<_>>()
+        }));
+        if let Some(p) = files
+            .into_iter()
+            .find(|p| p.extension().and_then(|e| e.to_str()) == Some(project::EXTENSION))
+        {
             if self.modal.is_none() {
                 self.open(Some(p));
             }
@@ -393,7 +406,11 @@ impl App {
         self.autosave();
 
         let title = match &self.doc {
-            Some(d) => format!("{}{} - Blueprint", d.title(), if d.dirty { " *" } else { "" }),
+            Some(d) => format!(
+                "{}{} - Blueprint",
+                d.title(),
+                if d.dirty { " *" } else { "" }
+            ),
             None => "Blueprint".to_string(),
         };
         if title != self.window_title {
@@ -427,17 +444,31 @@ impl App {
                 .show(ui, |ui| self.start_page(ui));
         } else {
             egui::Panel::top("top_bar")
-                .frame(egui::Frame::NONE.fill(theme::PANEL).inner_margin(egui::Margin::symmetric(12, 8)))
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme::PANEL)
+                        .inner_margin(egui::Margin::symmetric(12, 8)),
+                )
                 .show(ui, |ui| self.top_bar(ui));
             egui::Panel::left("nav")
                 .resizable(false)
                 .exact_size(210.0)
-                .frame(egui::Frame::NONE.fill(theme::PANEL).inner_margin(egui::Margin::symmetric(10, 12)))
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme::PANEL)
+                        .inner_margin(egui::Margin::symmetric(10, 12)),
+                )
                 .show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.nav(ui));
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.nav(ui));
                 });
             egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(theme::BG).inner_margin(egui::Margin::symmetric(18, 14)))
+                .frame(
+                    egui::Frame::NONE
+                        .fill(theme::BG)
+                        .inner_margin(egui::Margin::symmetric(18, 14)),
+                )
                 .show(ui, |ui| match self.page {
                     Page::Production => self.production_page(ui),
                     Page::Sheet(s) => self.sheet_page(ui, s),
@@ -456,7 +487,12 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Blueprint").strong().color(theme::BRAND).size(16.0));
+            ui.label(
+                RichText::new("Blueprint")
+                    .strong()
+                    .color(theme::BRAND)
+                    .size(16.0),
+            );
             ui.separator();
             ui.menu_button("File", |ui| self.file_menu(ui));
             let (title, dirty, can_undo, can_redo) = match &self.doc {
@@ -468,7 +504,11 @@ impl App {
                 ui.label(RichText::new("unsaved").small().color(theme::WARN));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Save").on_hover_text("Save (Cmd/Ctrl+S)").clicked() {
+                if ui
+                    .button("Save")
+                    .on_hover_text("Save (Cmd/Ctrl+S)")
+                    .clicked()
+                {
                     self.save();
                 }
                 ui.separator();
@@ -498,11 +538,17 @@ impl App {
             self.close_project();
         }
         ui.separator();
-        if ui.add(egui::Button::new("New project…").shortcut_text("Cmd/Ctrl+N")).clicked() {
+        if ui
+            .add(egui::Button::new("New project…").shortcut_text("Cmd/Ctrl+N"))
+            .clicked()
+        {
             ui.close();
             self.new_project();
         }
-        if ui.add(egui::Button::new("Open…").shortcut_text("Cmd/Ctrl+O")).clicked() {
+        if ui
+            .add(egui::Button::new("Open…").shortcut_text("Cmd/Ctrl+O"))
+            .clicked()
+        {
             ui.close();
             self.open(None);
         }
@@ -510,9 +556,14 @@ impl App {
         ui.add_enabled_ui(!recent.is_empty(), |ui| {
             ui.menu_button("Open recent", |ui| {
                 for p in &recent {
-                    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let name = p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
                     let there = p.is_file();
-                    let r = ui.add_enabled(there, egui::Button::new(name)).on_hover_text(p.display().to_string());
+                    let r = ui
+                        .add_enabled(there, egui::Button::new(name))
+                        .on_hover_text(p.display().to_string());
                     if r.clicked() {
                         ui.close();
                         self.open(Some(p.clone()));
@@ -527,11 +578,17 @@ impl App {
             });
         });
         ui.separator();
-        if ui.add(egui::Button::new("Save").shortcut_text("Cmd/Ctrl+S")).clicked() {
+        if ui
+            .add(egui::Button::new("Save").shortcut_text("Cmd/Ctrl+S"))
+            .clicked()
+        {
             ui.close();
             self.save();
         }
-        if ui.add(egui::Button::new("Save as…").shortcut_text("Shift+Cmd/Ctrl+S")).clicked() {
+        if ui
+            .add(egui::Button::new("Save as…").shortcut_text("Shift+Cmd/Ctrl+S"))
+            .clicked()
+        {
             ui.close();
             self.save_as();
         }
@@ -578,15 +635,25 @@ impl App {
         let label = if n == 0 {
             RichText::new("Checks: all fine")
         } else {
-            RichText::new(format!("Checks: {n} problem{}", if n == 1 { "" } else { "s" })).color(theme::WARN)
+            RichText::new(format!(
+                "Checks: {n} problem{}",
+                if n == 1 { "" } else { "s" }
+            ))
+            .color(theme::WARN)
         };
         let w = ui.available_width();
-        if ui.add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 28.0))).clicked() {
+        if ui
+            .add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 28.0)))
+            .clicked()
+        {
             self.page = Page::Checks;
         }
         let on = self.page == Page::Print;
         if ui
-            .add(egui::Button::selectable(on, RichText::new("Print / PDF").strong()).min_size(egui::vec2(w, 30.0)))
+            .add(
+                egui::Button::selectable(on, RichText::new("Print / PDF").strong())
+                    .min_size(egui::vec2(w, 30.0)),
+            )
             .clicked()
         {
             self.page = Page::Print;
@@ -599,7 +666,16 @@ impl App {
                 d.project
                     .setlists
                     .iter()
-                    .map(|s| (s.id, if s.name.trim().is_empty() { "Untitled setlist".into() } else { s.name.clone() }))
+                    .map(|s| {
+                        (
+                            s.id,
+                            if s.name.trim().is_empty() {
+                                "Untitled setlist".into()
+                            } else {
+                                s.name.clone()
+                            },
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -607,7 +683,10 @@ impl App {
         let mut item = |ui: &mut egui::Ui, page: Page, label: String| {
             let on = self.page == page;
             let w = ui.available_width();
-            if ui.add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 26.0))).clicked() {
+            if ui
+                .add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 26.0)))
+                .clicked()
+            {
                 self.page = page;
             }
         };
@@ -629,14 +708,26 @@ impl App {
                 d.project
                     .plans
                     .iter()
-                    .map(|p| (p.id, if p.name.trim().is_empty() { p.kind.plan_type().label().to_string() } else { p.name.clone() }))
+                    .map(|p| {
+                        (
+                            p.id,
+                            if p.name.trim().is_empty() {
+                                p.kind.plan_type().label().to_string()
+                            } else {
+                                p.name.clone()
+                            },
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default();
         for (id, name) in plans {
             let on = self.page == Page::Plan(id);
             let w = ui.available_width();
-            if ui.add(egui::Button::selectable(on, name).min_size(egui::vec2(w, 26.0))).clicked() {
+            if ui
+                .add(egui::Button::selectable(on, name).min_size(egui::vec2(w, 26.0)))
+                .clicked()
+            {
                 self.page = Page::Plan(id);
             }
         }
@@ -655,7 +746,9 @@ impl App {
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
-        let Some(modal) = self.modal.take() else { return };
+        let Some(modal) = self.modal.take() else {
+            return;
+        };
         let mut keep = true;
         let mut then: Option<After> = None;
         egui::Modal::new(egui::Id::unique("app_modal")).show(ctx, |ui| {
@@ -732,7 +825,9 @@ impl App {
     }
 
     fn draw_toast(&mut self, ctx: &egui::Context) {
-        let Some((text, error, since)) = &self.toast else { return };
+        let Some((text, error, since)) = &self.toast else {
+            return;
+        };
         let ttl = if *error { 8.0 } else { 3.0 };
         if since.elapsed().as_secs_f32() > ttl {
             self.toast = None;
@@ -743,8 +838,15 @@ impl App {
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -18.0])
             .show(ctx, |ui| {
                 egui::Frame::new()
-                    .fill(if error { Color32::from_rgb(80, 22, 22) } else { theme::CARD })
-                    .stroke(egui::Stroke::new(1.0, if error { theme::ERROR } else { theme::LINE }))
+                    .fill(if error {
+                        Color32::from_rgb(80, 22, 22)
+                    } else {
+                        theme::CARD
+                    })
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        if error { theme::ERROR } else { theme::LINE },
+                    ))
                     .corner_radius(6.0)
                     .inner_margin(egui::Margin::symmetric(14, 8))
                     .show(ui, |ui| {

@@ -84,7 +84,10 @@ impl App {
                 doc.edit("setlist:delete", |p| p.setlists.retain(|x| x.id != id));
                 doc.seal();
                 self.page = Page::Songs;
-                self.notify("Setlist deleted. Undo (Cmd/Ctrl+Z) brings it back.".into(), false);
+                self.notify(
+                    "Setlist deleted. Undo (Cmd/Ctrl+Z) brings it back.".into(),
+                    false,
+                );
                 return;
             }
             Some(Act::Duplicate) => {
@@ -103,14 +106,30 @@ impl App {
             }
             None => {}
         }
-        ui.label(RichText::new(t.summary()).color(if t.unknown > 0 { theme::WARN } else { theme::MUTED }));
+        ui.label(RichText::new(t.summary()).color(if t.unknown > 0 {
+            theme::WARN
+        } else {
+            theme::MUTED
+        }));
         if t.parts.len() > 1 {
             let parts: Vec<String> = t
                 .parts
                 .iter()
-                .map(|x| format!("{} {} ({} song{})", x.name, format_duration(x.length), x.songs, if x.songs == 1 { "" } else { "s" }))
+                .map(|x| {
+                    format!(
+                        "{} {} ({} song{})",
+                        x.name,
+                        format_duration(x.length),
+                        x.songs,
+                        if x.songs == 1 { "" } else { "s" }
+                    )
+                })
                 .collect();
-            ui.label(RichText::new(parts.join("  ·  ")).small().color(theme::MUTED));
+            ui.label(
+                RichText::new(parts.join("  ·  "))
+                    .small()
+                    .color(theme::MUTED),
+            );
         }
         ui.add_space(6.0);
 
@@ -225,14 +244,19 @@ impl App {
             }
         };
         if bytes.len() > MAX_LOGO {
-            self.notify("The logo is larger than 2 MB: please use a smaller image.".into(), true);
+            self.notify(
+                "The logo is larger than 2 MB: please use a smaller image.".into(),
+                true,
+            );
             return false;
         }
         if !bp_print::is_image(&bytes) {
             self.notify("This is not a PNG, JPEG or SVG image.".into(), true);
             return false;
         }
-        let Some(doc) = self.doc.as_mut() else { return false };
+        let Some(doc) = self.doc.as_mut() else {
+            return false;
+        };
         doc.seal();
         doc.edit(&format!("setlist:{id}:logo"), |p| {
             if let Some(x) = p.setlist_mut(id) {
@@ -257,7 +281,11 @@ fn text_field(
 ) {
     ui.label(RichText::new(label).color(theme::MUTED));
     let mut v = value.to_string();
-    ui.add(egui::TextEdit::singleline(&mut v).desired_width(220.0).id_salt(("setlist", id, key)));
+    ui.add(
+        egui::TextEdit::singleline(&mut v)
+            .desired_width(220.0)
+            .id_salt(("setlist", id, key)),
+    );
     if v != value {
         doc.edit(&format!("setlist:{id}:{key}"), |p| {
             if let Some(x) = p.setlist_mut(id) {
@@ -269,10 +297,22 @@ fn text_field(
 
 /// A text field that hands back its text once it is left (Enter, Tab or a
 /// click elsewhere) and changed; it shows `shown` otherwise.
-pub(crate) fn parsed_field(ui: &mut egui::Ui, salt: (&str, Id), shown: &str, hint: &str) -> Option<String> {
+pub(crate) fn parsed_field(
+    ui: &mut egui::Ui,
+    salt: (&str, Id),
+    shown: &str,
+    hint: &str,
+) -> Option<String> {
     let key = egui::Id::unique(salt).with("buffer");
-    let mut buf: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| shown.to_string());
-    let r = ui.add(egui::TextEdit::singleline(&mut buf).hint_text(hint).desired_width(220.0).id_salt(salt));
+    let mut buf: String = ui
+        .data(|d| d.get_temp(key))
+        .unwrap_or_else(|| shown.to_string());
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut buf)
+            .hint_text(hint)
+            .desired_width(220.0)
+            .id_salt(salt),
+    );
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, buf));
         None

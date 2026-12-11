@@ -5,7 +5,10 @@
 
 use crate::app::App;
 use crate::theme;
-use egui::{pos2, Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, TextureHandle, Vec2};
+use egui::{
+    pos2, Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke,
+    TextureHandle, Vec2,
+};
 use std::path::{Path, PathBuf};
 
 /// The new-project form of the start screen.
@@ -58,7 +61,9 @@ impl StartState {
     /// The file a new project gets: `<location>/<name>/<name>.blueprint`.
     pub fn project_file(&self) -> PathBuf {
         let n = clean_name(&self.name);
-        self.location.join(&n).join(format!("{n}.{}", bp_core::project::EXTENSION))
+        self.location
+            .join(&n)
+            .join(format!("{n}.{}", bp_core::project::EXTENSION))
     }
 
     /// Why the form cannot be sent yet.
@@ -84,7 +89,11 @@ impl App {
         self.start.error = None;
         self.start.name.clear();
         if self.start.location.as_os_str().is_empty() {
-            self.start.location = self.settings.new_dir.clone().unwrap_or_else(default_location);
+            self.start.location = self
+                .settings
+                .new_dir
+                .clone()
+                .unwrap_or_else(default_location);
         }
     }
 
@@ -98,12 +107,16 @@ impl App {
         let path = self.start.project_file();
         if let Some(dir) = path.parent() {
             if let Err(e) = std::fs::create_dir_all(dir) {
-                self.start.error = Some(format!("Could not make the folder {}: {e}", dir.display()));
+                self.start.error =
+                    Some(format!("Could not make the folder {}: {e}", dir.display()));
                 return;
             }
         }
         let project = bp_core::model::Project {
-            meta: bp_core::model::Meta { production: self.start.name.trim().to_string(), ..Default::default() },
+            meta: bp_core::model::Meta {
+                production: self.start.name.trim().to_string(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         self.start_new_document(project);
@@ -122,10 +135,13 @@ impl App {
 
     fn backdrop(&mut self, ui: &mut egui::Ui) -> Rect {
         let rect = ui.max_rect();
-        let tex = self
-            .start
-            .banner
-            .get_or_insert_with(|| ui.ctx().load_texture("bp_banner", banner_image(1280, 720), egui::TextureOptions::LINEAR));
+        let tex = self.start.banner.get_or_insert_with(|| {
+            ui.ctx().load_texture(
+                "bp_banner",
+                banner_image(1280, 720),
+                egui::TextureOptions::LINEAR,
+            )
+        });
         // Cover: fill the window, crop what is too much; keep the right side.
         let [tw, th] = tex.size().map(|v| v as f32);
         let scale = (rect.width() / tw).max(rect.height() / th);
@@ -144,7 +160,11 @@ impl App {
         let rect = self.backdrop(ui);
         let pad = (rect.width() * 0.06).clamp(28.0, 96.0);
         let inner = rect.shrink2(Vec2::new(pad, pad * 0.8));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(Layout::top_down(Align::Min)),
+        );
         let ui = &mut child;
 
         ui.add_space((inner.height() * 0.05).min(36.0));
@@ -155,7 +175,11 @@ impl App {
             ui.label(RichText::new("Blueprint").size(46.0).strong().color(TEXT));
         });
         ui.add_space(2.0);
-        ui.label(RichText::new("Planning for live shows").size(18.0).color(Color32::from_rgb(196, 200, 210)));
+        ui.label(
+            RichText::new("Planning for live shows")
+                .size(18.0)
+                .color(Color32::from_rgb(196, 200, 210)),
+        );
         ui.add_space(4.0);
         ui.label(
             RichText::new(format!(
@@ -186,16 +210,34 @@ impl App {
             egui::FontId::proportional(12.5),
             MUTED,
         );
-        let demos = Rect::from_min_max(pos2(inner.center().x, y - 12.0), pos2(inner.right(), y + 12.0));
-        let mut foot = ui.new_child(egui::UiBuilder::new().max_rect(demos).layout(Layout::right_to_left(Align::Center)));
+        let demos = Rect::from_min_max(
+            pos2(inner.center().x, y - 12.0),
+            pos2(inner.right(), y + 12.0),
+        );
+        let mut foot = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(demos)
+                .layout(Layout::right_to_left(Align::Center)),
+        );
         foot.spacing_mut().item_spacing.x = 14.0;
         let link = |ui: &mut egui::Ui, text: &str, hint: &str| {
-            ui.add(egui::Button::new(RichText::new(text).size(12.5).color(Color32::from_rgb(170, 190, 215))).frame(false))
-                .on_hover_text(hint)
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .clicked()
+            ui.add(
+                egui::Button::new(
+                    RichText::new(text)
+                        .size(12.5)
+                        .color(Color32::from_rgb(170, 190, 215)),
+                )
+                .frame(false),
+            )
+            .on_hover_text(hint)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
         };
-        if link(&mut foot, "Demo band show", "\"Northbound Static\": songs, setlists, a full patch, stage plot and more plans") {
+        if link(
+            &mut foot,
+            "Demo band show",
+            "\"Northbound Static\": songs, setlists, a full patch, stage plot and more plans",
+        ) {
             self.open_demo_band();
         }
         if link(&mut foot, "Demo musical", "\"The Lighthouse Keeper\": 12 performers, 15 scenes, 16 transmitters, swaps and casts of the day") {
@@ -233,9 +275,20 @@ impl App {
         let width = 3.0 * w + 2.0 * gap;
         ui.horizontal(|ui| {
             ui.set_width(width);
-            ui.label(RichText::new("RECENT PROJECTS").size(11.5).strong().color(MUTED));
+            ui.label(
+                RichText::new("RECENT PROJECTS")
+                    .size(11.5)
+                    .strong()
+                    .color(MUTED),
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("Clear list").size(11.5).color(MUTED)).frame(false)).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("Clear list").size(11.5).color(MUTED))
+                            .frame(false),
+                    )
+                    .clicked()
+                {
                     self.settings.recent.clear();
                     self.settings.save();
                 }
@@ -282,31 +335,45 @@ impl App {
             );
             ui.add_space(16.0);
             let st = &mut self.start;
-            egui::Grid::new("bp_new_project").num_columns(2).spacing([16.0, 12.0]).min_col_width(110.0).show(ui, |ui| {
-                let l = ui.label(RichText::new("Production").color(MUTED));
-                let r = ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("e.g. Summer Tour 2027").desired_width(360.0)).labelled_by(l.id);
-                if st.name.is_empty() && !r.has_focus() && !r.lost_focus() {
-                    r.request_focus();
-                }
-                ui.end_row();
-                ui.label(RichText::new("Location").color(MUTED));
-                ui.horizontal(|ui| {
-                    path_field(ui, &st.location, "No place chosen");
-                    if ui.button("Choose…").clicked() && dialogs {
-                        let mut d = rfd::FileDialog::new();
-                        if st.location.is_dir() {
-                            d = d.set_directory(&st.location);
-                        }
-                        if let Some(p) = d.pick_folder() {
-                            st.location = p;
-                        }
+            egui::Grid::new("bp_new_project")
+                .num_columns(2)
+                .spacing([16.0, 12.0])
+                .min_col_width(110.0)
+                .show(ui, |ui| {
+                    let l = ui.label(RichText::new("Production").color(MUTED));
+                    let r = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut st.name)
+                                .hint_text("e.g. Summer Tour 2027")
+                                .desired_width(360.0),
+                        )
+                        .labelled_by(l.id);
+                    if st.name.is_empty() && !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
                     }
+                    ui.end_row();
+                    ui.label(RichText::new("Location").color(MUTED));
+                    ui.horizontal(|ui| {
+                        path_field(ui, &st.location, "No place chosen");
+                        if ui.button("Choose…").clicked() && dialogs {
+                            let mut d = rfd::FileDialog::new();
+                            if st.location.is_dir() {
+                                d = d.set_directory(&st.location);
+                            }
+                            if let Some(p) = d.pick_folder() {
+                                st.location = p;
+                            }
+                        }
+                    });
+                    ui.end_row();
                 });
-                ui.end_row();
-            });
             ui.add_space(10.0);
             if !clean_name(&st.name).is_empty() && !st.location.as_os_str().is_empty() {
-                ui.label(RichText::new(format!("Creates  {}", st.project_file().display())).size(12.5).color(MUTED));
+                ui.label(
+                    RichText::new(format!("Creates  {}", st.project_file().display()))
+                        .size(12.5)
+                        .color(MUTED),
+                );
             }
             let problem = st.problem();
             ui.add_space(14.0);
@@ -316,7 +383,11 @@ impl App {
             }
             ui.horizontal(|ui| {
                 if ui
-                    .add(egui::Button::new(RichText::new("Cancel").size(15.0)).corner_radius(8).min_size(Vec2::new(110.0, 38.0)))
+                    .add(
+                        egui::Button::new(RichText::new("Cancel").size(15.0))
+                            .corner_radius(8)
+                            .min_size(Vec2::new(110.0, 38.0)),
+                    )
                     .clicked()
                 {
                     st.form = false;
@@ -326,10 +397,15 @@ impl App {
                 go = ui
                     .add_enabled(
                         problem.is_none(),
-                        egui::Button::new(RichText::new("Create project").size(15.0).strong().color(ON_BLUE))
-                            .fill(BLUE)
-                            .corner_radius(8)
-                            .min_size(Vec2::new(180.0, 38.0)),
+                        egui::Button::new(
+                            RichText::new("Create project")
+                                .size(15.0)
+                                .strong()
+                                .color(ON_BLUE),
+                        )
+                        .fill(BLUE)
+                        .corner_radius(8)
+                        .min_size(Vec2::new(180.0, 38.0)),
                     )
                     .clicked();
                 if let Some(p) = &problem {
@@ -369,7 +445,14 @@ enum Icon {
     Recover,
 }
 
-fn action_card(ui: &mut egui::Ui, w: f32, icon: Icon, title: &str, about: &str, primary: bool) -> egui::Response {
+fn action_card(
+    ui: &mut egui::Ui,
+    w: f32,
+    icon: Icon,
+    title: &str,
+    about: &str,
+    primary: bool,
+) -> egui::Response {
     let h = 168.0;
     let (rect, r) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
@@ -385,16 +468,39 @@ fn action_card(ui: &mut egui::Ui, w: f32, icon: Icon, title: &str, about: &str, 
     p.rect(
         rect,
         CornerRadius::same(14),
-        if hot { Color32::from_rgba_premultiplied(24, 28, 36, 236) } else { GLASS },
+        if hot {
+            Color32::from_rgba_premultiplied(24, 28, 36, 236)
+        } else {
+            GLASS
+        },
         Stroke::new(if primary { 1.5 } else { 1.0 }, stroke),
         egui::StrokeKind::Inside,
     );
     let tile = Rect::from_min_size(rect.min + Vec2::new(20.0, 20.0), Vec2::splat(40.0));
-    p.rect_filled(tile, CornerRadius::same(10), if primary { BLUE } else { Color32::from_rgb(40, 45, 54) });
+    p.rect_filled(
+        tile,
+        CornerRadius::same(10),
+        if primary {
+            BLUE
+        } else {
+            Color32::from_rgb(40, 45, 54)
+        },
+    );
     let ink = if primary { ON_BLUE } else { TEXT };
     draw_icon(p, tile.shrink(11.0), icon, ink);
-    p.text(rect.min + Vec2::new(20.0, 78.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(18.0), TEXT);
-    let galley = p.layout(about.to_string(), egui::FontId::proportional(13.0), MUTED, w - 40.0);
+    p.text(
+        rect.min + Vec2::new(20.0, 78.0),
+        egui::Align2::LEFT_TOP,
+        title,
+        egui::FontId::proportional(18.0),
+        TEXT,
+    );
+    let galley = p.layout(
+        about.to_string(),
+        egui::FontId::proportional(13.0),
+        MUTED,
+        w - 40.0,
+    );
     p.galley(rect.min + Vec2::new(20.0, 106.0), galley, MUTED);
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -409,8 +515,14 @@ fn draw_icon(p: &egui::Painter, r: Rect, icon: Icon, ink: Color32) {
         Icon::Open => {
             let body = Rect::from_min_max(r.min + Vec2::new(0.0, 4.0), r.max);
             p.rect_stroke(body, CornerRadius::same(2), s, egui::StrokeKind::Middle);
-            p.line_segment([r.min + Vec2::new(0.0, 4.0), r.min + Vec2::new(6.0, 0.0)], s);
-            p.line_segment([r.min + Vec2::new(6.0, 0.0), r.min + Vec2::new(10.0, 4.0)], s);
+            p.line_segment(
+                [r.min + Vec2::new(0.0, 4.0), r.min + Vec2::new(6.0, 0.0)],
+                s,
+            );
+            p.line_segment(
+                [r.min + Vec2::new(6.0, 0.0), r.min + Vec2::new(10.0, 4.0)],
+                s,
+            );
         }
         Icon::Recover => {
             // A circular arrow.
@@ -432,7 +544,13 @@ fn draw_icon(p: &egui::Painter, r: Rect, icon: Icon, ink: Color32) {
 
 /// The app icon: a blue sheet with a grid and a stage drawn on it.
 fn blueprint_mark(p: &egui::Painter, r: Rect) {
-    p.rect(r, CornerRadius::same(10), Color32::from_rgb(20, 23, 28), Stroke::new(1.0, Color32::from_rgb(42, 47, 56)), egui::StrokeKind::Inside);
+    p.rect(
+        r,
+        CornerRadius::same(10),
+        Color32::from_rgb(20, 23, 28),
+        Stroke::new(1.0, Color32::from_rgb(42, 47, 56)),
+        egui::StrokeKind::Inside,
+    );
     let u = r.width() / 1024.0;
     let at = |x: f32, y: f32| pos2(r.left() + x * u, r.top() + y * u);
     let sheet = Rect::from_min_max(at(232.0, 232.0), at(792.0, 792.0));
@@ -444,7 +562,15 @@ fn blueprint_mark(p: &egui::Painter, r: Rect) {
         p.line_segment([at(v, 232.0), at(v, 792.0)], grid);
     }
     let ink = Stroke::new(2.4, Color32::from_rgb(234, 243, 253));
-    p.add(egui::Shape::line(vec![at(312.0, 640.0), at(312.0, 400.0), at(712.0, 400.0), at(712.0, 640.0)], ink));
+    p.add(egui::Shape::line(
+        vec![
+            at(312.0, 640.0),
+            at(312.0, 400.0),
+            at(712.0, 400.0),
+            at(712.0, 640.0),
+        ],
+        ink,
+    ));
     let arc: Vec<egui::Pos2> = (0..=12)
         .map(|i| {
             let t = i as f32 / 12.0;
@@ -460,7 +586,10 @@ fn blueprint_mark(p: &egui::Painter, r: Rect) {
 fn recent_row(ui: &mut egui::Ui, p: &Path) -> egui::Response {
     let w = ui.available_width();
     let (rect, r) = ui.allocate_exact_size(Vec2::new(w, 44.0), Sense::click());
-    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let name = p
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let there = p.is_file();
     let painter = ui.painter();
@@ -476,20 +605,48 @@ fn recent_row(ui: &mut egui::Ui, p: &Path) -> egui::Response {
         egui::FontId::proportional(15.0),
         if there { TEXT } else { MUTED },
     );
-    let place = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
-    let place = if there { place } else { format!("Missing - {place}") };
-    painter.text(pos2(rect.left() + 34.0, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, place, egui::FontId::proportional(12.0), MUTED);
+    let place = p
+        .parent()
+        .map(|d| d.display().to_string())
+        .unwrap_or_default();
+    let place = if there {
+        place
+    } else {
+        format!("Missing - {place}")
+    };
+    painter.text(
+        pos2(rect.left() + 34.0, rect.center().y + 9.0),
+        egui::Align2::LEFT_CENTER,
+        place,
+        egui::FontId::proportional(12.0),
+        MUTED,
+    );
     let when = std::fs::metadata(p)
         .and_then(|m| m.modified())
         .ok()
-        .map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%d %b %Y, %H:%M").to_string())
+        .map(|t| {
+            chrono::DateTime::<chrono::Local>::from(t)
+                .format("%d %b %Y, %H:%M")
+                .to_string()
+        })
         .unwrap_or_default();
-    painter.text(pos2(rect.right() - 14.0, rect.center().y), egui::Align2::RIGHT_CENTER, when, egui::FontId::proportional(12.0), MUTED);
-    r.on_hover_text(p.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand)
+    painter.text(
+        pos2(rect.right() - 14.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        when,
+        egui::FontId::proportional(12.0),
+        MUTED,
+    );
+    r.on_hover_text(p.display().to_string())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn path_field(ui: &mut egui::Ui, p: &Path, empty: &str) {
-    let (text, color) = if p.as_os_str().is_empty() { (empty.to_string(), MUTED) } else { (p.display().to_string(), TEXT) };
+    let (text, color) = if p.as_os_str().is_empty() {
+        (empty.to_string(), MUTED)
+    } else {
+        (p.display().to_string(), TEXT)
+    };
     Frame::new()
         .fill(theme::BG)
         .stroke(Stroke::new(1.0, LINE))
@@ -528,7 +685,8 @@ pub fn banner_image(w: usize, h: usize) -> egui::ColorImage {
     /// Distance to the segment a-b.
     fn seg(px: f32, py: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let t = (((px - a.0) * dx + (py - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
+        let t =
+            (((px - a.0) * dx + (py - a.1) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0);
         ((px - a.0 - t * dx).powi(2) + (py - a.1 - t * dy).powi(2)).sqrt()
     }
     let top = lin([12.0, 17.0, 26.0]);
@@ -572,9 +730,17 @@ pub fn banner_image(w: usize, h: usize) -> egui::ColorImage {
         lines.push(((cx - 0.025, y1), (cx + 0.025, y1), 0.8));
     }
     // Mic positions: rings with a dot, the middle one lit.
-    let mics = [(sx0 + 0.14, sy1 - 0.16, 0.6), (sx0 + 0.31, sy1 - 0.18, 1.0), (sx0 + 0.48, sy1 - 0.16, 0.6)];
+    let mics = [
+        (sx0 + 0.14, sy1 - 0.16, 0.6),
+        (sx0 + 0.31, sy1 - 0.18, 1.0),
+        (sx0 + 0.48, sy1 - 0.16, 0.6),
+    ];
     // Light from above: (origin x of the width, angle, spread, strength).
-    let beams = [(0.72, 0.16, 0.07, 0.40), (0.92, -0.25, 0.06, 0.28), (0.52, 0.42, 0.05, 0.22)];
+    let beams = [
+        (0.72, 0.16, 0.07, 0.40),
+        (0.92, -0.25, 0.06, 0.28),
+        (0.52, 0.42, 0.05, 0.22),
+    ];
     let mut pixels = Vec::with_capacity(w * h);
     for py in 0..h {
         let v = py as f32 / h as f32;
@@ -659,8 +825,15 @@ mod tests {
     #[test]
     fn names_and_folders() {
         assert_eq!(clean_name("  Tour: 2027/28 "), "Tour- 2027-28");
-        let st = StartState { name: "Summer Tour".into(), location: PathBuf::from("/tmp/x"), ..Default::default() };
-        assert_eq!(st.project_file(), PathBuf::from("/tmp/x/Summer Tour/Summer Tour.blueprint"));
+        let st = StartState {
+            name: "Summer Tour".into(),
+            location: PathBuf::from("/tmp/x"),
+            ..Default::default()
+        };
+        assert_eq!(
+            st.project_file(),
+            PathBuf::from("/tmp/x/Summer Tour/Summer Tour.blueprint")
+        );
         assert!(StartState::default().problem().is_some());
     }
 }

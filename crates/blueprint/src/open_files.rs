@@ -30,7 +30,10 @@ pub fn push(paths: Vec<PathBuf>) {
 
 /// Files waiting to be opened.
 pub fn take() -> Vec<PathBuf> {
-    PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default()
+    PENDING
+        .lock()
+        .map(|mut p| std::mem::take(&mut *p))
+        .unwrap_or_default()
 }
 
 /// Let `push` wake the window.
@@ -57,9 +60,15 @@ mod tests {
 
     #[test]
     fn queue_round_trip() {
-        push(vec![PathBuf::from("/a.blueprint"), PathBuf::from("/b.blueprint")]);
+        push(vec![
+            PathBuf::from("/a.blueprint"),
+            PathBuf::from("/b.blueprint"),
+        ]);
         push(Vec::new());
-        assert_eq!(take(), vec![PathBuf::from("/a.blueprint"), PathBuf::from("/b.blueprint")]);
+        assert_eq!(
+            take(),
+            vec![PathBuf::from("/a.blueprint"), PathBuf::from("/b.blueprint")]
+        );
         assert!(take().is_empty());
     }
 }

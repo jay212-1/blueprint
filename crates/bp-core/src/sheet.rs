@@ -3,11 +3,11 @@
 //! copy and paste (TSV, as Excel and Numbers use it) and later CSV import all
 //! go through this, so the parsing rules live in one place.
 
+use crate::grid::{col, ColKind, Column, Grid};
 use crate::model::{
     Capsule, CapsuleKind, CastKind, Casting, Id, Location, Person, Project, Role, Scene,
     Transmitter, TxStatus, COLORS,
 };
-use crate::grid::{col, ColKind, Column, Grid};
 use crate::time::{format_duration, format_number, parse_duration, parse_number};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,24 +40,60 @@ rows!(Person, Role, Scene, Transmitter, Capsule, Location);
 macro_rules! with_rows {
     ($p:expr, $sheet:expr, |$v:ident| $body:expr) => {
         match $sheet {
-            Sheet::Cast => { let $v = &$p.cast; $body }
-            Sheet::Roles => { let $v = &$p.roles; $body }
-            Sheet::Scenes => { let $v = &$p.scenes; $body }
-            Sheet::Transmitters => { let $v = &$p.transmitters; $body }
-            Sheet::Capsules => { let $v = &$p.capsules; $body }
-            Sheet::Locations => { let $v = &$p.locations; $body }
+            Sheet::Cast => {
+                let $v = &$p.cast;
+                $body
+            }
+            Sheet::Roles => {
+                let $v = &$p.roles;
+                $body
+            }
+            Sheet::Scenes => {
+                let $v = &$p.scenes;
+                $body
+            }
+            Sheet::Transmitters => {
+                let $v = &$p.transmitters;
+                $body
+            }
+            Sheet::Capsules => {
+                let $v = &$p.capsules;
+                $body
+            }
+            Sheet::Locations => {
+                let $v = &$p.locations;
+                $body
+            }
         }
     };
 }
 macro_rules! with_rows_mut {
     ($p:expr, $sheet:expr, |$v:ident| $body:expr) => {
         match $sheet {
-            Sheet::Cast => { let $v = &mut $p.cast; $body }
-            Sheet::Roles => { let $v = &mut $p.roles; $body }
-            Sheet::Scenes => { let $v = &mut $p.scenes; $body }
-            Sheet::Transmitters => { let $v = &mut $p.transmitters; $body }
-            Sheet::Capsules => { let $v = &mut $p.capsules; $body }
-            Sheet::Locations => { let $v = &mut $p.locations; $body }
+            Sheet::Cast => {
+                let $v = &mut $p.cast;
+                $body
+            }
+            Sheet::Roles => {
+                let $v = &mut $p.roles;
+                $body
+            }
+            Sheet::Scenes => {
+                let $v = &mut $p.scenes;
+                $body
+            }
+            Sheet::Transmitters => {
+                let $v = &mut $p.transmitters;
+                $body
+            }
+            Sheet::Capsules => {
+                let $v = &mut $p.capsules;
+                $body
+            }
+            Sheet::Locations => {
+                let $v = &mut $p.locations;
+                $body
+            }
         }
     };
 }
@@ -162,8 +198,9 @@ fn parse_others(p: &Project, v: &str) -> Result<Vec<Casting>, String> {
         let (name, kind) = match part.rfind('(') {
             Some(i) if part.ends_with(')') => {
                 let kind = &part[i + 1..part.len() - 1];
-                let k = CastKind::parse(kind)
-                    .ok_or_else(|| format!("unknown casting \"{kind}\" (lead, alternate, cover, swing)"))?;
+                let k = CastKind::parse(kind).ok_or_else(|| {
+                    format!("unknown casting \"{kind}\" (lead, alternate, cover, swing)")
+                })?;
                 (part[..i].trim(), k)
             }
             _ => (part, CastKind::Alternate),
@@ -319,7 +356,12 @@ impl Sheet {
                 col("Battery", Text, 90.0),
                 col(
                     "Status",
-                    Choice(TxStatus::ALL.iter().map(|s| s.label().to_string()).collect()),
+                    Choice(
+                        TxStatus::ALL
+                            .iter()
+                            .map(|s| s.label().to_string())
+                            .collect(),
+                    ),
                     80.0,
                 ),
                 col("Colour", Color, 90.0),
@@ -328,7 +370,12 @@ impl Sheet {
             Sheet::Capsules => vec![
                 col(
                     "Type",
-                    Choice(CapsuleKind::ALL.iter().map(|s| s.label().to_string()).collect()),
+                    Choice(
+                        CapsuleKind::ALL
+                            .iter()
+                            .map(|s| s.label().to_string())
+                            .collect(),
+                    ),
                     90.0,
                 ),
                 col("Model", Text, 160.0),
@@ -424,7 +471,13 @@ impl Sheet {
                 1 => r.model.clone(),
                 2 => r.color.clone(),
                 3 => r.serial.clone(),
-                4 => if r.spare { "spare".into() } else { String::new() },
+                4 => {
+                    if r.spare {
+                        "spare".into()
+                    } else {
+                        String::new()
+                    }
+                }
                 5 => r.notes.clone(),
                 _ => String::new(),
             }),
@@ -439,14 +492,24 @@ impl Sheet {
     }
 
     /// Set a cell from text. On a parse error nothing changes.
-    pub fn set(self, p: &mut Project, row: usize, column: usize, value: &str) -> Result<(), String> {
+    pub fn set(
+        self,
+        p: &mut Project,
+        row: usize,
+        column: usize,
+        value: &str,
+    ) -> Result<(), String> {
         if row >= self.len(p) {
             return Err("no such row".into());
         }
         let v = value.trim_end_matches(['\r', '\n']);
         match self {
             Sheet::Cast => {
-                let color = if column == 5 { parse_color(v)? } else { String::new() };
+                let color = if column == 5 {
+                    parse_color(v)?
+                } else {
+                    String::new()
+                };
                 let r = &mut p.cast[row];
                 match column {
                     0 => r.name = v.trim().to_string(),
@@ -498,8 +561,16 @@ impl Sheet {
                 _ => {}
             },
             Sheet::Scenes => {
-                let time = if column == 4 || column == 5 { parse_opt_duration(v)? } else { None };
-                let roles = if column == 6 { parse_roles(p, v)? } else { Vec::new() };
+                let time = if column == 4 || column == 5 {
+                    parse_opt_duration(v)?
+                } else {
+                    None
+                };
+                let roles = if column == 6 {
+                    parse_roles(p, v)?
+                } else {
+                    Vec::new()
+                };
                 let r = &mut p.scenes[row];
                 match column {
                     0 => r.act = v.trim().to_string(),
@@ -535,7 +606,9 @@ impl Sheet {
                         r.status = TxStatus::ALL
                             .into_iter()
                             .find(|x| x.label() == s)
-                            .ok_or_else(|| format!("unknown status \"{s}\" (active, spare, defect)"))?;
+                            .ok_or_else(|| {
+                                format!("unknown status \"{s}\" (active, spare, defect)")
+                            })?;
                     }
                     7 => r.color = parse_color(v)?,
                     8 => r.notes = v.to_string(),
@@ -563,7 +636,11 @@ impl Sheet {
                 }
             }
             Sheet::Locations => {
-                let color = if column == 2 { parse_color(v)? } else { String::new() };
+                let color = if column == 2 {
+                    parse_color(v)?
+                } else {
+                    String::new()
+                };
                 let r = &mut p.locations[row];
                 match column {
                     0 => r.name = v.trim().to_string(),
@@ -646,7 +723,10 @@ mod tests {
         Sheet::Roles.set(&mut p, r, 1, "anna lee").unwrap();
         Sheet::Roles.set(&mut p, r, 2, "BO (cover), Cleo").unwrap();
         assert_eq!(Sheet::Roles.text(&p, r, 1), "Anna Lee");
-        assert_eq!(Sheet::Roles.text(&p, r, 2), "Ben Ott (cover), Cleo (alternate)");
+        assert_eq!(
+            Sheet::Roles.text(&p, r, 2),
+            "Ben Ott (cover), Cleo (alternate)"
+        );
         assert!(Sheet::Roles.set(&mut p, r, 2, "Nobody").is_err());
         assert_eq!(p.roles[0].casting.len(), 3, "a failed edit changes nothing");
         // Deleting a person removes them from the casting.
@@ -661,7 +741,13 @@ mod tests {
     fn move_rows_as_a_block() {
         let mut p = Project::default();
         cast(&mut p, &["a", "b", "c", "d", "e"]);
-        let names = |p: &Project| p.cast.iter().map(|x| x.name.clone()).collect::<Vec<_>>().join("");
+        let names = |p: &Project| {
+            p.cast
+                .iter()
+                .map(|x| x.name.clone())
+                .collect::<Vec<_>>()
+                .join("")
+        };
         assert_eq!(Sheet::Cast.move_rows(&mut p, &[3, 1], 0), vec![0, 1]);
         assert_eq!(names(&p), "bdace");
         assert_eq!(Sheet::Cast.move_rows(&mut p, &[0], 5), vec![4]);

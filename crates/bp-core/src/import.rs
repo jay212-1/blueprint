@@ -25,14 +25,21 @@ impl Table {
 
 /// Read a file to its sheets (one for CSV and text).
 pub fn read_file(path: &Path) -> Result<Vec<Table>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     read_bytes(&name, &bytes)
 }
 
 /// Read file contents; `name` gives the kind by its extension.
 pub fn read_bytes(name: &str, bytes: &[u8]) -> Result<Vec<Table>, String> {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     let spreadsheet = matches!(ext.as_str(), "xlsx" | "xlsm" | "xlsb" | "xls" | "ods")
         || bytes.starts_with(b"PK\x03\x04")
         || bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0]);
@@ -40,7 +47,10 @@ pub fn read_bytes(name: &str, bytes: &[u8]) -> Result<Vec<Table>, String> {
         read_spreadsheet(bytes)?
     } else {
         let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
-        vec![Table { name: stem.to_string(), rows: parse_text(&decode(bytes)) }]
+        vec![Table {
+            name: stem.to_string(),
+            rows: parse_text(&decode(bytes)),
+        }]
     };
     for t in &mut tables {
         trim(&mut t.rows);
@@ -59,7 +69,13 @@ fn read_spreadsheet(bytes: &[u8]) -> Result<Vec<Table>, String> {
     Ok(book
         .worksheets()
         .into_iter()
-        .map(|(name, range)| Table { name, rows: range.rows().map(|r| r.iter().map(cell_text).collect()).collect() })
+        .map(|(name, range)| Table {
+            name,
+            rows: range
+                .rows()
+                .map(|r| r.iter().map(cell_text).collect())
+                .collect(),
+        })
         .collect())
 }
 
@@ -69,7 +85,13 @@ fn cell_text(d: &calamine::Data) -> String {
         Data::Int(i) => i.to_string(),
         Data::Float(f) => crate::time::format_number(*f),
         Data::String(s) => s.trim().to_string(),
-        Data::Bool(b) => if *b { "yes".into() } else { String::new() },
+        Data::Bool(b) => {
+            if *b {
+                "yes".into()
+            } else {
+                String::new()
+            }
+        }
         Data::DateTime(t) => {
             let v = t.as_f64();
             if t.is_duration() {
@@ -123,13 +145,20 @@ pub fn decode(bytes: &[u8]) -> String {
         let le = b[0] == 0xff;
         let units: Vec<u16> = b[2..]
             .chunks_exact(2)
-            .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+            .map(|c| {
+                if le {
+                    u16::from_le_bytes([c[0], c[1]])
+                } else {
+                    u16::from_be_bytes([c[0], c[1]])
+                }
+            })
             .collect();
         return String::from_utf16_lossy(&units);
     }
     const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•',
-        '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
     ];
     b.iter()
         .map(|&c| match c {
@@ -144,7 +173,11 @@ pub fn decode(bytes: &[u8]) -> String {
 pub fn parse_text(text: &str) -> Vec<Vec<String>> {
     let head: Vec<&str> = text.lines().take(10).collect();
     let count = |d: char| -> usize { head.iter().map(|l| l.matches(d).count()).sum() };
-    let delim = ['\t', ';', ','].into_iter().max_by_key(|d| (count(*d), *d == '\t')).filter(|d| count(*d) > 0).unwrap_or('\t');
+    let delim = ['\t', ';', ',']
+        .into_iter()
+        .max_by_key(|d| (count(*d), *d == '\t'))
+        .filter(|d| count(*d) > 0)
+        .unwrap_or('\t');
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
@@ -195,22 +228,62 @@ fn trim(rows: &mut Vec<Vec<String>>) {
 }
 
 fn norm(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Other words for column titles, as other programs and people write them.
 const ALIASES: &[(&str, &[&str])] = &[
-    ("ch", &["channel", "chan", "kanal", "input", "in", "no", "nr", "number", "#"]),
+    (
+        "ch",
+        &[
+            "channel", "chan", "kanal", "input", "in", "no", "nr", "number", "#",
+        ],
+    ),
     ("name", &["title", "label", "kanalname", "channelname"]),
     ("title", &["song", "name", "titel"]),
     ("mic", &["micdi", "mikro", "mikrofon", "microphone", "di"]),
     ("micdi", &["mic", "mikro", "mikrofon", "microphone"]),
     ("source", &["instrument", "quelle"]),
     ("stand", &["stativ"]),
-    ("short", &["kurz", "kürzel", "kuerzel", "abbr", "initials", "abbreviation"]),
-    ("vocalrange", &["range", "voice", "voicetype", "stimmlage", "stimme", "stimmumfang", "tessitura", "fach"]),
+    (
+        "short",
+        &[
+            "kurz",
+            "kürzel",
+            "kuerzel",
+            "abbr",
+            "initials",
+            "abbreviation",
+        ],
+    ),
+    (
+        "vocalrange",
+        &[
+            "range",
+            "voice",
+            "voicetype",
+            "stimmlage",
+            "stimme",
+            "stimmumfang",
+            "tessitura",
+            "fach",
+        ],
+    ),
     ("48v", &["phantom", "p48"]),
-    ("notes", &["note", "comment", "comments", "bemerkung", "notizen", "remarks"]),
+    (
+        "notes",
+        &[
+            "note",
+            "comment",
+            "comments",
+            "bemerkung",
+            "notizen",
+            "remarks",
+        ],
+    ),
     ("length", &["duration", "dauer", "time"]),
     ("phone", &["tel", "telefon", "mobile", "handy"]),
     ("email", &["mail", "emailaddress"]),
@@ -228,12 +301,19 @@ type TitleMatch = dyn Fn(&str, &str) -> bool;
 pub fn auto_map(head: &[String], columns: &[Column]) -> Vec<Option<usize>> {
     let titles: Vec<String> = columns.iter().map(|c| norm(&c.title)).collect();
     // Worked out columns take nothing.
-    let mut used: Vec<bool> = columns.iter().map(|c| c.kind == crate::grid::ColKind::Fixed).collect();
+    let mut used: Vec<bool> = columns
+        .iter()
+        .map(|c| c.kind == crate::grid::ColKind::Fixed)
+        .collect();
     let mut out = vec![None; head.len()];
     // Exact titles first, then the other words, then a title that starts the other.
     let passes: [&TitleMatch; 3] = [
         &|h, t| h == t,
-        &|h, t| ALIASES.iter().any(|(k, words)| (t == *k || t.ends_with(k)) && words.contains(&h)),
+        &|h, t| {
+            ALIASES
+                .iter()
+                .any(|(k, words)| (t == *k || t.ends_with(k)) && words.contains(&h))
+        },
         &|h, t| h.len() >= 3 && t.len() >= 3 && (t.starts_with(h) || h.starts_with(t)),
     ];
     for pass in passes {
@@ -257,8 +337,14 @@ pub fn auto_map(head: &[String], columns: &[Column]) -> Vec<Option<usize>> {
 /// Does the first row look like titles (it names at least one column and
 /// most of its cells are not numbers)?
 pub fn has_header(first: &[String], columns: &[Column]) -> bool {
-    let named = auto_map(first, columns).iter().filter(|m| m.is_some()).count();
-    let numbers = first.iter().filter(|c| crate::time::parse_number(c).is_some()).count();
+    let named = auto_map(first, columns)
+        .iter()
+        .filter(|m| m.is_some())
+        .count();
+    let numbers = first
+        .iter()
+        .filter(|c| crate::time::parse_number(c).is_some())
+        .count();
     named > 0 && numbers * 2 <= first.len()
 }
 
@@ -272,7 +358,13 @@ pub struct Report {
 
 /// Add `rows` at the end of the table; `map[i]` is the table column of
 /// source column `i`. A row of which no value was taken is not added.
-pub fn import(grid: &dyn Grid, p: &mut Project, rows: &[Vec<String>], map: &[Option<usize>], first_row: usize) -> Report {
+pub fn import(
+    grid: &dyn Grid,
+    p: &mut Project,
+    rows: &[Vec<String>],
+    map: &[Option<usize>],
+    first_row: usize,
+) -> Report {
     let columns = grid.columns(p);
     let mut report = Report::default();
     for (n, src) in rows.iter().enumerate() {
@@ -293,7 +385,9 @@ pub fn import(grid: &dyn Grid, p: &mut Project, rows: &[Vec<String>], map: &[Opt
                 Ok(()) => taken += 1,
                 Err(e) => {
                     let title = columns.get(c).map_or("", |x| x.title.as_str());
-                    report.problems.push(format!("Row {}, {title}: {e}", n + first_row));
+                    report
+                        .problems
+                        .push(format!("Row {}, {title}: {e}", n + first_row));
                 }
             }
         }
@@ -316,10 +410,16 @@ pub fn to_csv(grid: &dyn Grid, p: &Project) -> String {
             s.to_string()
         }
     };
-    let mut out = columns.iter().map(|c| quote(&c.title)).collect::<Vec<_>>().join(",");
+    let mut out = columns
+        .iter()
+        .map(|c| quote(&c.title))
+        .collect::<Vec<_>>()
+        .join(",");
     out.push_str("\r\n");
     for r in 0..grid.len(p) {
-        let line: Vec<String> = (0..columns.len()).map(|c| quote(&grid.text(p, r, c))).collect();
+        let line: Vec<String> = (0..columns.len())
+            .map(|c| quote(&grid.text(p, r, c)))
+            .collect();
         out.push_str(&line.join(","));
         out.push_str("\r\n");
     }
@@ -334,7 +434,14 @@ mod tests {
     #[test]
     fn text_with_any_delimiter_and_quotes() {
         let rows = parse_text("Name;Notes\r\n\"Doe; Jane\";\"says \"\"hi\"\"\"\nMax;\n");
-        assert_eq!(rows, vec![vec!["Name", "Notes"], vec!["Doe; Jane", "says \"hi\""], vec!["Max", ""]]);
+        assert_eq!(
+            rows,
+            vec![
+                vec!["Name", "Notes"],
+                vec!["Doe; Jane", "says \"hi\""],
+                vec!["Max", ""]
+            ]
+        );
         let rows = parse_text("a,b\tc\nd,e\tf");
         assert_eq!(rows[0], vec!["a,b", "c"], "tab wins a tie");
         let rows = parse_text("\"multi\nline\",x");
@@ -357,13 +464,25 @@ mod tests {
     #[test]
     fn titles_are_matched() {
         let p = crate::demo::band();
-        let cols = crate::patch_grid::PatchGrid { sheet: crate::patch_grid::PatchSheet::Inputs, problems: &[] }.columns(&p);
-        let head: Vec<String> = ["Channel", "Name", "Mikrofon", "Phantom", "Whatever", "Comments"].map(String::from).to_vec();
+        let cols = crate::patch_grid::PatchGrid {
+            sheet: crate::patch_grid::PatchSheet::Inputs,
+            problems: &[],
+        }
+        .columns(&p);
+        let head: Vec<String> = [
+            "Channel", "Name", "Mikrofon", "Phantom", "Whatever", "Comments",
+        ]
+        .map(String::from)
+        .to_vec();
         let map = auto_map(&head, &cols);
         let title = |m: Option<usize>| m.map(|c| cols[c].title.clone());
         assert_eq!(title(map[0]).as_deref(), Some("Ch"));
         assert_eq!(title(map[1]).as_deref(), Some("Name"));
-        assert!(title(map[2]).is_some_and(|t| t.starts_with("Mic")), "{:?}", title(map[2]));
+        assert!(
+            title(map[2]).is_some_and(|t| t.starts_with("Mic")),
+            "{:?}",
+            title(map[2])
+        );
         assert_eq!(title(map[3]).as_deref(), Some("48V"));
         assert_eq!(map[4], None);
         assert_eq!(title(map[5]).as_deref(), Some("Insert / notes"));
@@ -381,7 +500,12 @@ mod tests {
         assert_eq!(p.cast[1].name, "Ben Kurz");
         assert_eq!(p.cast[0].notes, "Lead");
         let csv = to_csv(&Sheet::Cast, &p);
-        assert!(csv.lines().nth(1).is_some_and(|l| l.starts_with("Anna Berg,AB")), "{csv}");
+        assert!(
+            csv.lines()
+                .nth(1)
+                .is_some_and(|l| l.starts_with("Anna Berg,AB")),
+            "{csv}"
+        );
         // Back in: the same rows again.
         let back = parse_text(&csv);
         let map = auto_map(&back[0], &Grid::columns(&Sheet::Cast, &p));
@@ -394,14 +518,24 @@ mod tests {
     fn bad_values_are_reported() {
         let mut p = crate::demo::band();
         let n = p.patch.inputs.len();
-        let g = crate::patch_grid::PatchGrid { sheet: crate::patch_grid::PatchSheet::Inputs, problems: &[] };
+        let g = crate::patch_grid::PatchGrid {
+            sheet: crate::patch_grid::PatchSheet::Inputs,
+            problems: &[],
+        };
         let cols = g.columns(&p);
         let ch = cols.iter().position(|c| c.title == "Ch").unwrap();
         let name = cols.iter().position(|c| c.title == "Name").unwrap();
-        let rows = vec![vec!["40".to_string(), "Guest vox".to_string()], vec!["x".to_string(), String::new()]];
+        let rows = vec![
+            vec!["40".to_string(), "Guest vox".to_string()],
+            vec!["x".to_string(), String::new()],
+        ];
         let r = import(&g, &mut p, &rows, &[Some(ch), Some(name)], 1);
         assert_eq!(r.rows, 1);
-        assert_eq!(p.patch.inputs.len(), n + 1, "the row with nothing taken is not added");
+        assert_eq!(
+            p.patch.inputs.len(),
+            n + 1,
+            "the row with nothing taken is not added"
+        );
         assert_eq!(r.problems.len(), 1);
         assert!(r.problems[0].starts_with("Row 2, Ch:"), "{:?}", r.problems);
     }

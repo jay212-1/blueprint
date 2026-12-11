@@ -111,7 +111,12 @@ fn start_page_creates_a_project() {
     h.get_by_label("Create project").click();
     settle(&mut h);
     // Its own folder, the file in it, saved at once with the name.
-    let file = h.state().start.location.join("Summer Tour- 2027").join("Summer Tour- 2027.blueprint");
+    let file = h
+        .state()
+        .start
+        .location
+        .join("Summer Tour- 2027")
+        .join("Summer Tour- 2027.blueprint");
     assert!(file.is_file());
     let doc = h.state().doc.as_ref().unwrap();
     assert_eq!(doc.path.as_deref(), Some(file.as_path()));
@@ -129,7 +134,11 @@ fn start_page_creates_a_project() {
     h.get_by_label("Production").focus();
     settle(&mut h);
     type_text(&mut h, "Summer Tour: 2027");
-    assert!(h.state().start.problem().is_some_and(|p| p.contains("exists already")));
+    assert!(h
+        .state()
+        .start
+        .problem()
+        .is_some_and(|p| p.contains("exists already")));
     h.state_mut().create_project();
     settle(&mut h);
     assert!(h.state().doc.is_none());
@@ -140,7 +149,10 @@ fn start_page_creates_a_project() {
     // Recent projects open with a click.
     h.get_by_label("Summer Tour- 2027").click();
     settle(&mut h);
-    assert_eq!(h.state().doc.as_ref().and_then(|d| d.path.clone()), Some(file));
+    assert_eq!(
+        h.state().doc.as_ref().and_then(|d| d.path.clone()),
+        Some(file)
+    );
 }
 
 #[test]
@@ -170,9 +182,14 @@ fn file_menu_and_dropped_files() {
             std::fs::read(&self.0).map_err(|e| e.to_string())
         }
     }
-    h.input_mut().dropped_files.push(std::sync::Arc::new(Dropped(first.clone())));
+    h.input_mut()
+        .dropped_files
+        .push(std::sync::Arc::new(Dropped(first.clone())));
     settle(&mut h);
-    assert_eq!(h.state().doc.as_ref().and_then(|d| d.path.clone()), Some(first));
+    assert_eq!(
+        h.state().doc.as_ref().and_then(|d| d.path.clone()),
+        Some(first)
+    );
 }
 
 #[test]
@@ -214,7 +231,11 @@ fn pasting_rows_from_a_spreadsheet() {
         .events
         .push(Event::Paste("1\tTX 1\n2\tTX 2\n3\tTX 3".into()));
     settle(&mut h);
-    let names: Vec<_> = project(&h).transmitters.iter().map(|t| t.name.clone()).collect();
+    let names: Vec<_> = project(&h)
+        .transmitters
+        .iter()
+        .map(|t| t.name.clone())
+        .collect();
     assert_eq!(names, ["TX 1", "TX 2", "TX 3"]);
     shot(&mut h, "transmitters");
 
@@ -259,7 +280,9 @@ fn save_reopen_and_recover() {
         .doc
         .as_mut()
         .unwrap()
-        .edit("meta:production", |p| p.meta.production = "Harbour Lights".into());
+        .edit("meta:production", |p| {
+            p.meta.production = "Harbour Lights".into()
+        });
     assert!(h.state_mut().save_to(Some(&path)));
     assert!(!h.state().doc.as_ref().unwrap().dirty);
 
@@ -321,7 +344,10 @@ fn typing_a_role_into_the_mic_plot() {
     let mara = p.roles[0].id;
     let scene = p.scenes[9].id;
     assert_eq!(p.mic.tx_in(scene, mara), Some(p.transmitters[12].id));
-    assert!(p.scenes[9].roles.contains(&mara), "Mara is now on stage in 2.3");
+    assert!(
+        p.scenes[9].roles.contains(&mara),
+        "Mara is now on stage in 2.3"
+    );
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert!(!project(&h).scenes[9].roles.contains(&mara));
 }
@@ -338,7 +364,10 @@ fn a_spare_takes_over() {
     let p = project(&h);
     // The first active transmitter (1) is out, the first spare (S1) takes over.
     assert_eq!(p.transmitters[0].status, bp_core::model::TxStatus::Defect);
-    assert_eq!(p.mic.track(p.roles[0].id).and_then(|t| t.tx), Some(p.transmitters[14].id));
+    assert_eq!(
+        p.mic.track(p.roles[0].id).and_then(|t| t.tx),
+        Some(p.transmitters[14].id)
+    );
 }
 
 #[test]
@@ -348,12 +377,19 @@ fn cast_of_the_day() {
     h.state_mut().page = Page::Mic(MicSheet::Performers);
     settle(&mut h);
     let cast_b = project(&h).mic.variants[0].id;
-    h.state_mut().doc.as_mut().unwrap().edit("t", |p| p.mic.variant = Some(cast_b));
+    h.state_mut()
+        .doc
+        .as_mut()
+        .unwrap()
+        .edit("t", |p| p.mic.variant = Some(cast_b));
     settle(&mut h);
     shot(&mut h, "performers-cast-b");
     let v = h.state_mut().mic_view();
     let mia = project(&h).cast[6].id;
-    assert!(!v.person_txs(mia).is_empty(), "Mia wears Mara's transmitter in Cast B");
+    assert!(
+        !v.person_txs(mia).is_empty(),
+        "Mia wears Mara's transmitter in Cast B"
+    );
 }
 
 #[test]
@@ -389,7 +425,11 @@ fn band_show_setlists() {
     // A new title typed into the setlist lands in the library.
     let songs = project(&h).songs.len();
     {
-        let st = h.state_mut().tables.entry(format!("setlist:{club}")).or_default();
+        let st = h
+            .state_mut()
+            .tables
+            .entry(format!("setlist:{club}"))
+            .or_default();
         st.select(&[2]);
         st.cursor = (2, bp_core::setlist::setcol::TITLE);
     }
@@ -397,7 +437,11 @@ fn band_show_setlists() {
     type_text(&mut h, "Brand New Song");
     key(&mut h, Key::Enter, Modifiers::NONE);
     let p = project(&h);
-    assert_eq!(p.songs.len(), songs + 1, "a new song (the old one is used twice)");
+    assert_eq!(
+        p.songs.len(),
+        songs + 1,
+        "a new song (the old one is used twice)"
+    );
     assert!(p.song_named("Brand New Song").is_some());
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert_eq!(project(&h).songs.len(), songs);
@@ -462,7 +506,11 @@ fn patch_pages_and_checks() {
 
     // Snare top (row 2) onto the kick's port: a clash, shown under Checks.
     {
-        let st = h.state_mut().tables.entry("patch:Inputs".into()).or_default();
+        let st = h
+            .state_mut()
+            .tables
+            .entry("patch:Inputs".into())
+            .or_default();
         st.select(&[2]);
         st.cursor = (2, 8);
     }
@@ -477,11 +525,20 @@ fn patch_pages_and_checks() {
     shot(&mut h, "patch-checks");
     h.get_by_label("Show").click();
     settle(&mut h);
-    assert_eq!(h.state().page, Page::Patch(PatchSheet::Inputs), "one problem: the port");
+    assert_eq!(
+        h.state().page,
+        Page::Patch(PatchSheet::Inputs),
+        "one problem: the port"
+    );
     key(&mut h, Key::Z, Modifiers::COMMAND);
     assert_eq!(project(&h).patch.inputs[2].port, Some(3));
 
-    for s in [PatchSheet::Outputs, PatchSheet::Devices, PatchSheet::Lines, PatchSheet::Pack] {
+    for s in [
+        PatchSheet::Outputs,
+        PatchSheet::Devices,
+        PatchSheet::Lines,
+        PatchSheet::Pack,
+    ] {
         h.state_mut().page = Page::Patch(s);
         settle(&mut h);
         shot(&mut h, &format!("patch-{s:?}"));
@@ -507,16 +564,24 @@ fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
     settle(&mut h);
     let arrows = |h: &Harness<'static, App>| h.query_all_by_label("  ").count();
     // Away from the table (the demo link sits in the corner over it).
-    h.input_mut().events.push(Event::PointerMoved(egui::pos2(100.0, 400.0)));
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(egui::pos2(100.0, 400.0)));
     settle(&mut h);
     let base = arrows(&h);
     // The "Stand" cell of row 3 (x 688..756, rows 28 px from y 157).
     let cell = egui::pos2(720.0, 171.0 + 28.0 * 3.0);
     h.input_mut().events.push(Event::PointerMoved(cell));
     settle(&mut h);
-    assert_eq!(arrows(&h), base + 1, "hovering a choice cell shows its menu button");
+    assert_eq!(
+        arrows(&h),
+        base + 1,
+        "hovering a choice cell shows its menu button"
+    );
     // Onto the arrow at the right end of the cell.
-    h.input_mut().events.push(Event::PointerMoved(egui::pos2(745.0, cell.y)));
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(egui::pos2(745.0, cell.y)));
     for _ in 0..4 {
         h.step();
         assert_eq!(arrows(&h), base + 1, "the button must not blink away");
@@ -525,12 +590,20 @@ fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
     h.get_by_label("  ").click();
     settle(&mut h);
     assert!(h.query_by_label("Tall").is_some(), "the menu is open");
-    h.input_mut().events.push(Event::PointerMoved(egui::pos2(900.0, 600.0)));
+    h.input_mut()
+        .events
+        .push(Event::PointerMoved(egui::pos2(900.0, 600.0)));
     settle(&mut h);
-    assert!(h.query_by_label("Tall").is_some(), "still open after the pointer left the cell");
+    assert!(
+        h.query_by_label("Tall").is_some(),
+        "still open after the pointer left the cell"
+    );
     h.get_by_label("Tall").click();
     settle(&mut h);
-    assert_eq!(project(&h).patch.inputs[3].stand, bp_core::patch::Stand::Tall);
+    assert_eq!(
+        project(&h).patch.inputs[3].stand,
+        bp_core::patch::Stand::Tall
+    );
 }
 
 #[test]
@@ -546,7 +619,9 @@ fn stage_plot_editor() {
     assert_eq!(h.state().page, Page::Plan(plan));
     shot(&mut h, "plan-stage");
     let item = |h: &Harness<'static, App>, label: &str| {
-        let PlanKind::StagePlot(s) = &project(h).plans[0].kind else { panic!() };
+        let PlanKind::StagePlot(s) = &project(h).plans[0].kind else {
+            panic!()
+        };
         s.items.iter().find(|i| i.label == label).cloned()
     };
     let spare = item(&h, "Spare vox").unwrap();
@@ -557,17 +632,33 @@ fn stage_plot_editor() {
     let to = at(spare.x - 1.1, spare.y);
     h.input_mut().events.push(Event::PointerMoved(from));
     h.step();
-    h.input_mut().events.push(Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::PointerButton {
+        pos: from,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
     h.step();
     for k in 1..=6 {
         let t = k as f32 / 6.0;
-        h.input_mut().events.push(Event::PointerMoved(from + (to - from) * t));
+        h.input_mut()
+            .events
+            .push(Event::PointerMoved(from + (to - from) * t));
         h.step();
     }
-    h.input_mut().events.push(Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::PointerButton {
+        pos: to,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
     settle(&mut h);
     let moved = item(&h, "Spare vox").unwrap();
-    assert!((moved.x - 9.5).abs() < 1e-6, "10.6 - 1.1 snapped to 0.5 m: {}", moved.x);
+    assert!(
+        (moved.x - 9.5).abs() < 1e-6,
+        "10.6 - 1.1 snapped to 0.5 m: {}",
+        moved.x
+    );
     assert!((moved.y - 6.5).abs() < 1e-6, "y snapped too: {}", moved.y);
     assert_eq!(h.state().stage.selected, Some((plan, spare.id)));
     shot(&mut h, "plan-stage-selected");
@@ -582,7 +673,9 @@ fn stage_plot_editor() {
     // A new symbol from the palette is selected at once.
     h.get_by_label("Chair").click();
     settle(&mut h);
-    let PlanKind::StagePlot(s) = &project(&h).plans[0].kind else { panic!() };
+    let PlanKind::StagePlot(s) = &project(&h).plans[0].kind else {
+        panic!()
+    };
     let chair = s.items.last().unwrap();
     assert_eq!(chair.symbol, bp_core::stage::Symbol::Chair);
     assert_eq!(h.state().stage.selected, Some((plan, chair.id)));
@@ -604,7 +697,11 @@ fn other_plans() {
     let mut h = harness();
     h.get_by_label_contains("Demo band show").click();
     settle(&mut h);
-    let plans: Vec<(bp_core::model::Id, String)> = project(&h).plans.iter().map(|p| (p.id, p.name.clone())).collect();
+    let plans: Vec<(bp_core::model::Id, String)> = project(&h)
+        .plans
+        .iter()
+        .map(|p| (p.id, p.name.clone()))
+        .collect();
     for (id, name) in &plans[1..] {
         h.state_mut().page = Page::Plan(*id);
         settle(&mut h);
@@ -692,7 +789,8 @@ fn production_pack_and_exchange_file() {
         s.pack(&s.doc.as_ref().unwrap().project).len()
     };
     // Leave the guest list out.
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Guest list").click();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Guest list")
+        .click();
     settle(&mut h);
     let s = h.state();
     let pack = s.pack(&s.doc.as_ref().unwrap().project);

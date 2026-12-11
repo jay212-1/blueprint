@@ -4,8 +4,9 @@
 use crate::grid::{col, CellMark, ColKind, Column, Grid};
 use crate::model::{Id, Location, Project};
 use crate::patch::{
-    device_label, device_use, input_path, line_use, link_label, location_name, output_path, pack_list,
-    Connector, Destination, Device, DeviceKind, Input, Link, LinkKind, Output, PatchProblem, Stand,
+    device_label, device_use, input_path, line_use, link_label, location_name, output_path,
+    pack_list, Connector, Destination, Device, DeviceKind, Input, Link, LinkKind, Output,
+    PatchProblem, Stand,
 };
 use crate::sheet::{move_rows, parse_color, parse_flag, remove_rows};
 
@@ -142,12 +143,20 @@ fn in_cols(p: &Project) -> Vec<InCol> {
 
 fn names_of(p: &Project, f: impl Fn(&Device) -> bool) -> Vec<String> {
     std::iter::once(String::new())
-        .chain(p.patch.devices.iter().filter(|d| f(d)).map(|d| d.name.clone()))
+        .chain(
+            p.patch
+                .devices
+                .iter()
+                .filter(|d| f(d))
+                .map(|d| d.name.clone()),
+        )
         .collect()
 }
 
 fn line_names(p: &Project) -> Vec<String> {
-    std::iter::once(String::new()).chain(p.patch.links.iter().map(|l| l.name.clone())).collect()
+    std::iter::once(String::new())
+        .chain(p.patch.links.iter().map(|l| l.name.clone()))
+        .collect()
 }
 
 fn opt_num(v: Option<u32>) -> String {
@@ -159,7 +168,9 @@ fn parse_num(v: &str, what: &str) -> Result<Option<u32>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    t.parse::<u32>().map(Some).map_err(|_| format!("\"{t}\" is not a {what} number"))
+    t.parse::<u32>()
+        .map(Some)
+        .map_err(|_| format!("\"{t}\" is not a {what} number"))
 }
 
 fn parse_count(v: &str) -> Result<u32, String> {
@@ -193,11 +204,15 @@ fn parse_person(p: &Project, v: &str) -> Result<Option<Id>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    p.person_named(t).map(|x| Some(x.id)).ok_or(format!("no one called \"{t}\" in the cast"))
+    p.person_named(t)
+        .map(|x| Some(x.id))
+        .ok_or(format!("no one called \"{t}\" in the cast"))
 }
 
 fn person(p: &Project, id: Option<Id>) -> String {
-    id.and_then(|i| p.person(i)).map(|x| x.name.clone()).unwrap_or_default()
+    id.and_then(|i| p.person(i))
+        .map(|x| x.name.clone())
+        .unwrap_or_default()
 }
 
 /// The location with this name, added when new.
@@ -206,11 +221,19 @@ fn location_for(p: &mut Project, v: &str) -> Option<Id> {
     if t.is_empty() {
         return None;
     }
-    if let Some(l) = p.locations.iter().find(|l| l.name.trim().eq_ignore_ascii_case(t)) {
+    if let Some(l) = p
+        .locations
+        .iter()
+        .find(|l| l.name.trim().eq_ignore_ascii_case(t))
+    {
         return Some(l.id);
     }
     let id = p.alloc_id();
-    p.locations.push(Location { id, name: t.into(), ..Location::default() });
+    p.locations.push(Location {
+        id,
+        name: t.into(),
+        ..Location::default()
+    });
     Some(id)
 }
 
@@ -219,14 +242,24 @@ fn choices<T: Copy>(all: &[T], label: fn(T) -> &'static str) -> ColKind {
 }
 
 impl PatchGrid<'_> {
-    fn warn(&self, output: bool, row: usize, want: impl Fn(&PatchProblem) -> bool, p: &Project) -> Option<CellMark> {
+    fn warn(
+        &self,
+        output: bool,
+        row: usize,
+        want: impl Fn(&PatchProblem) -> bool,
+        p: &Project,
+    ) -> Option<CellMark> {
         let hits: Vec<String> = self
             .problems
             .iter()
             .filter(|x| x.rows().contains(&(output, row)) && want(x))
             .map(|x| x.message(p))
             .collect();
-        (!hits.is_empty()).then(|| CellMark { warn: true, hint: hits.join("\n"), ..CellMark::default() })
+        (!hits.is_empty()).then(|| CellMark {
+            warn: true,
+            hint: hits.join("\n"),
+            ..CellMark::default()
+        })
     }
 }
 
@@ -248,7 +281,11 @@ impl Grid for PatchGrid<'_> {
                     InCol::Stand => col("Stand", choices(&Stand::ALL, Stand::label), 70.0),
                     InCol::Phantom => col("48V", Choice(vec!["".into(), "yes".into()]), 44.0),
                     InCol::Performer => col("Player", Person, 110.0),
-                    InCol::Stagebox => col("Stagebox", Choice(names_of(p, |d| !d.kind.is_desk())), 100.0),
+                    InCol::Stagebox => col(
+                        "Stagebox",
+                        Choice(names_of(p, |d| !d.kind.is_desk())),
+                        100.0,
+                    ),
                     InCol::Port => col("Port", Number, 48.0),
                     InCol::Line => col("Line", Choice(line_names(p)), 90.0),
                     InCol::LineCh => col("Line ch", Number, 58.0),
@@ -267,9 +304,15 @@ impl Grid for PatchGrid<'_> {
                     OutCol::Bus => col("Bus / matrix", Text, 100.0),
                     OutCol::Line => col("Line", Choice(line_names(p)), 90.0),
                     OutCol::LineCh => col("Line ch", Number, 58.0),
-                    OutCol::Device => col("Device", Choice(names_of(p, |d| !d.kind.is_desk())), 100.0),
+                    OutCol::Device => {
+                        col("Device", Choice(names_of(p, |d| !d.kind.is_desk())), 100.0)
+                    }
                     OutCol::Port => col("Port", Number, 48.0),
-                    OutCol::Dest => col("Goes to", choices(&Destination::ALL, Destination::label), 90.0),
+                    OutCol::Dest => col(
+                        "Goes to",
+                        choices(&Destination::ALL, Destination::label),
+                        90.0,
+                    ),
                     OutCol::Target => col("Speaker / feed", Text, 140.0),
                     OutCol::Performer => col("For", Person, 110.0),
                     OutCol::Mix => col("Mix notes", Text, 170.0),
@@ -286,7 +329,11 @@ impl Grid for PatchGrid<'_> {
                 col("Model", Text, 140.0),
                 col("Inputs", Number, 60.0),
                 col("Outputs", Number, 64.0),
-                col("Connector", choices(&Connector::ALL, Connector::label), 90.0),
+                col(
+                    "Connector",
+                    choices(&Connector::ALL, Connector::label),
+                    90.0,
+                ),
                 col("In use", Fixed, 90.0),
                 col("Notes", Text, 200.0),
                 col("Colour", Color, 80.0),
@@ -325,14 +372,22 @@ impl Grid for PatchGrid<'_> {
         let pa = &p.patch;
         match self.sheet {
             PatchSheet::Inputs => {
-                let (Some(i), Some(c)) = (pa.inputs.get(row), in_cols(p).get(c).copied()) else { return String::new() };
+                let (Some(i), Some(c)) = (pa.inputs.get(row), in_cols(p).get(c).copied()) else {
+                    return String::new();
+                };
                 match c {
                     InCol::No => i.no.to_string(),
                     InCol::Name => i.name.clone(),
                     InCol::Source => i.source.clone(),
                     InCol::Mic => i.mic.clone(),
                     InCol::Stand => i.stand.label().into(),
-                    InCol::Phantom => if i.phantom { "yes".into() } else { String::new() },
+                    InCol::Phantom => {
+                        if i.phantom {
+                            "yes".into()
+                        } else {
+                            String::new()
+                        }
+                    }
                     InCol::Performer => person(p, i.performer),
                     InCol::Stagebox => device_label(p, i.stagebox),
                     InCol::Port => opt_num(i.port),
@@ -346,7 +401,9 @@ impl Grid for PatchGrid<'_> {
                 }
             }
             PatchSheet::Outputs => {
-                let (Some(o), Some(c)) = (pa.outputs.get(row), OUT_COLS.get(c).copied()) else { return String::new() };
+                let (Some(o), Some(c)) = (pa.outputs.get(row), OUT_COLS.get(c).copied()) else {
+                    return String::new();
+                };
                 match c {
                     OutCol::Name => o.name.clone(),
                     OutCol::Desk => device_label(p, o.desk),
@@ -366,7 +423,9 @@ impl Grid for PatchGrid<'_> {
                 }
             }
             PatchSheet::Devices => {
-                let Some(d) = pa.devices.get(row) else { return String::new() };
+                let Some(d) = pa.devices.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => d.name.clone(),
                     1 => d.kind.label().into(),
@@ -386,7 +445,9 @@ impl Grid for PatchGrid<'_> {
                 }
             }
             PatchSheet::Lines => {
-                let Some(l) = pa.links.get(row) else { return String::new() };
+                let Some(l) = pa.links.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => l.name.clone(),
                     1 => l.kind.label().into(),
@@ -404,7 +465,9 @@ impl Grid for PatchGrid<'_> {
             }
             PatchSheet::Pack => {
                 let list = pack_list(p);
-                let Some(x) = list.get(row) else { return String::new() };
+                let Some(x) = list.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => x.group.into(),
                     1 => x.what.clone(),
@@ -423,7 +486,9 @@ impl Grid for PatchGrid<'_> {
                 let c = in_cols(p).get(c).copied().ok_or("no such column")?;
                 let mut i = p.patch.inputs.get(row).cloned().ok_or("no such input")?;
                 match c {
-                    InCol::No => i.no = parse_num(t, "channel")?.ok_or("the channel needs a number")?,
+                    InCol::No => {
+                        i.no = parse_num(t, "channel")?.ok_or("the channel needs a number")?
+                    }
                     InCol::Name => i.name = t.into(),
                     InCol::Source => i.source = t.into(),
                     InCol::Mic => {
@@ -434,7 +499,11 @@ impl Grid for PatchGrid<'_> {
                             i.phantom = true;
                         }
                     }
-                    InCol::Stand => i.stand = Stand::parse(t).ok_or(format!("\"{t}\" is not a stand (small, tall, clamp, floor)"))?,
+                    InCol::Stand => {
+                        i.stand = Stand::parse(t).ok_or(format!(
+                            "\"{t}\" is not a stand (small, tall, clamp, floor)"
+                        ))?
+                    }
                     InCol::Phantom => i.phantom = parse_flag(t)?,
                     InCol::Performer => i.performer = parse_person(p, t)?,
                     InCol::Stagebox => i.stagebox = parse_device(p, t)?,
@@ -463,7 +532,9 @@ impl Grid for PatchGrid<'_> {
                     OutCol::Device => o.device = parse_device(p, t)?,
                     OutCol::Port => o.port = parse_num(t, "port")?,
                     OutCol::Dest => {
-                        o.dest = Destination::parse(t).ok_or(format!("\"{t}\" is not a destination (PA, monitor, IEM, recording, broadcast)"))?
+                        o.dest = Destination::parse(t).ok_or(format!(
+                            "\"{t}\" is not a destination (PA, monitor, IEM, recording, broadcast)"
+                        ))?
                     }
                     OutCol::Target => o.target = t.into(),
                     OutCol::Performer => o.performer = parse_person(p, t)?,
@@ -481,17 +552,26 @@ impl Grid for PatchGrid<'_> {
                 let mut d = p.patch.devices.get(row).cloned().ok_or("no such device")?;
                 match c {
                     0 => {
-                        if p.patch.devices.iter().enumerate().any(|(k, x)| k != row && !t.is_empty() && x.name.trim().eq_ignore_ascii_case(t)) {
+                        if p.patch.devices.iter().enumerate().any(|(k, x)| {
+                            k != row && !t.is_empty() && x.name.trim().eq_ignore_ascii_case(t)
+                        }) {
                             return Err(format!("there is already a device called \"{t}\""));
                         }
                         d.name = t.into()
                     }
-                    1 => d.kind = DeviceKind::parse(t).ok_or(format!("\"{t}\" is not a kind of device"))?,
+                    1 => {
+                        d.kind = DeviceKind::parse(t)
+                            .ok_or(format!("\"{t}\" is not a kind of device"))?
+                    }
                     2 => d.location = location_for(p, t),
                     3 => d.model = t.into(),
                     4 => d.inputs = parse_count(t)?,
                     5 => d.outputs = parse_count(t)?,
-                    6 => d.connector = Connector::parse(t).ok_or(format!("\"{t}\" is not a connector (XLR, jack, AES, network, Speakon)"))?,
+                    6 => {
+                        d.connector = Connector::parse(t).ok_or(format!(
+                            "\"{t}\" is not a connector (XLR, jack, AES, network, Speakon)"
+                        ))?
+                    }
                     8 => d.notes = v.into(),
                     9 => d.color = parse_color(t)?,
                     10 => {
@@ -510,12 +590,18 @@ impl Grid for PatchGrid<'_> {
                 let mut l = p.patch.links.get(row).cloned().ok_or("no such line")?;
                 match c {
                     0 => {
-                        if p.patch.links.iter().enumerate().any(|(k, x)| k != row && !t.is_empty() && x.name.trim().eq_ignore_ascii_case(t)) {
+                        if p.patch.links.iter().enumerate().any(|(k, x)| {
+                            k != row && !t.is_empty() && x.name.trim().eq_ignore_ascii_case(t)
+                        }) {
                             return Err(format!("there is already a line called \"{t}\""));
                         }
                         l.name = t.into()
                     }
-                    1 => l.kind = LinkKind::parse(t).ok_or(format!("\"{t}\" is not a kind of line (multicore, Dante, AES50, MADI, AVB)"))?,
+                    1 => {
+                        l.kind = LinkKind::parse(t).ok_or(format!(
+                            "\"{t}\" is not a kind of line (multicore, Dante, AES50, MADI, AVB)"
+                        ))?
+                    }
                     2 => l.from = parse_device(p, t)?,
                     3 => l.to = parse_device(p, t)?,
                     4 => l.channels = parse_count(t)?,
@@ -549,14 +635,37 @@ impl Grid for PatchGrid<'_> {
                 let c = in_cols(p).get(c).copied()?;
                 let i = p.patch.inputs.get(row)?;
                 let w = |f: &dyn Fn(&PatchProblem) -> bool| self.warn(false, row, f, p);
-                let auto = |hint: &str| Some(CellMark { hint: hint.into(), ..CellMark::default() });
+                let auto = |hint: &str| {
+                    Some(CellMark {
+                        hint: hint.into(),
+                        ..CellMark::default()
+                    })
+                };
                 match c {
-                    InCol::Port => w(&|x| matches!(x, PatchProblem::PortTwice { .. } | PatchProblem::PortOutOfRange { .. })),
-                    InCol::LineCh => w(&|x| matches!(x, PatchProblem::LineChannelTwice { .. } | PatchProblem::LineChannelOutOfRange { .. }))
-                        .or_else(|| (i.link_ch.is_none() && p.patch.input_line(i).and_then(|x| x.1).is_some()).then(|| auto("From the port (analog multicore)")).flatten()),
-                    InCol::Line => (i.link.is_none() && p.patch.input_line(i).is_some()).then(|| auto("The line of the stagebox")).flatten(),
+                    InCol::Port => w(&|x| {
+                        matches!(
+                            x,
+                            PatchProblem::PortTwice { .. } | PatchProblem::PortOutOfRange { .. }
+                        )
+                    }),
+                    InCol::LineCh => w(&|x| {
+                        matches!(
+                            x,
+                            PatchProblem::LineChannelTwice { .. }
+                                | PatchProblem::LineChannelOutOfRange { .. }
+                        )
+                    })
+                    .or_else(|| {
+                        (i.link_ch.is_none() && p.patch.input_line(i).and_then(|x| x.1).is_some())
+                            .then(|| auto("From the port (analog multicore)"))
+                            .flatten()
+                    }),
+                    InCol::Line => (i.link.is_none() && p.patch.input_line(i).is_some())
+                        .then(|| auto("The line of the stagebox"))
+                        .flatten(),
                     InCol::Desk(d) => w(&|x| match x {
-                        PatchProblem::DeskChannelTwice { device, .. } | PatchProblem::DeskChannelOutOfRange { device, .. } => *device == d,
+                        PatchProblem::DeskChannelTwice { device, .. }
+                        | PatchProblem::DeskChannelOutOfRange { device, .. } => *device == d,
                         _ => false,
                     }),
                     InCol::Phantom => w(&|x| matches!(x, PatchProblem::NoPhantom { .. })),
@@ -568,8 +677,19 @@ impl Grid for PatchGrid<'_> {
                 let c = OUT_COLS.get(c).copied()?;
                 let w = |f: &dyn Fn(&PatchProblem) -> bool| self.warn(true, row, f, p);
                 match c {
-                    OutCol::Port => w(&|x| matches!(x, PatchProblem::PortTwice { .. } | PatchProblem::PortOutOfRange { .. })),
-                    OutCol::LineCh => w(&|x| matches!(x, PatchProblem::LineChannelTwice { .. } | PatchProblem::LineChannelOutOfRange { .. })),
+                    OutCol::Port => w(&|x| {
+                        matches!(
+                            x,
+                            PatchProblem::PortTwice { .. } | PatchProblem::PortOutOfRange { .. }
+                        )
+                    }),
+                    OutCol::LineCh => w(&|x| {
+                        matches!(
+                            x,
+                            PatchProblem::LineChannelTwice { .. }
+                                | PatchProblem::LineChannelOutOfRange { .. }
+                        )
+                    }),
                     OutCol::Name => w(&|x| matches!(x, PatchProblem::NoTarget { .. })),
                     _ => None,
                 }
@@ -582,7 +702,11 @@ impl Grid for PatchGrid<'_> {
                     .filter(|x| matches!(x, PatchProblem::LineFull { link, .. } if *link == l.id))
                     .map(|x| x.message(p))
                     .collect();
-                (!hits.is_empty()).then(|| CellMark { warn: true, hint: hits.join("\n"), ..CellMark::default() })
+                (!hits.is_empty()).then(|| CellMark {
+                    warn: true,
+                    hint: hits.join("\n"),
+                    ..CellMark::default()
+                })
             }
             _ => None,
         }
@@ -601,31 +725,72 @@ impl Grid for PatchGrid<'_> {
                 let at = at.min(pa.inputs.len());
                 let no = pa.next_input_no();
                 let above = at.checked_sub(1).and_then(|k| pa.inputs.get(k)).cloned();
-                let mut i = Input { id, no, ..Input::default() };
+                let mut i = Input {
+                    id,
+                    no,
+                    ..Input::default()
+                };
                 if let Some(a) = above {
                     i.stagebox = a.stagebox;
                     i.port = a.port.map(|x| x + 1);
                     i.link = a.link;
-                    i.feeds = a.feeds.iter().map(|f| crate::patch::Feed { device: f.device, channel: f.channel + 1 }).collect();
+                    i.feeds = a
+                        .feeds
+                        .iter()
+                        .map(|f| crate::patch::Feed {
+                            device: f.device,
+                            channel: f.channel + 1,
+                        })
+                        .collect();
                 } else {
-                    i.feeds = pa.desks().first().map(|d| vec![crate::patch::Feed { device: *d, channel: no }]).unwrap_or_default();
+                    i.feeds = pa
+                        .desks()
+                        .first()
+                        .map(|d| {
+                            vec![crate::patch::Feed {
+                                device: *d,
+                                channel: no,
+                            }]
+                        })
+                        .unwrap_or_default();
                 }
                 pa.inputs.insert(at, i);
                 at
             }
             PatchSheet::Outputs => {
                 let at = at.min(pa.outputs.len());
-                pa.outputs.insert(at, Output { id, ..Output::default() });
+                pa.outputs.insert(
+                    at,
+                    Output {
+                        id,
+                        ..Output::default()
+                    },
+                );
                 at
             }
             PatchSheet::Devices => {
                 let at = at.min(pa.devices.len());
-                pa.devices.insert(at, Device { id, inputs: 16, outputs: 8, ..Device::default() });
+                pa.devices.insert(
+                    at,
+                    Device {
+                        id,
+                        inputs: 16,
+                        outputs: 8,
+                        ..Device::default()
+                    },
+                );
                 at
             }
             PatchSheet::Lines => {
                 let at = at.min(pa.links.len());
-                pa.links.insert(at, Link { id, channels: 16, ..Link::default() });
+                pa.links.insert(
+                    at,
+                    Link {
+                        id,
+                        channels: 16,
+                        ..Link::default()
+                    },
+                );
                 at
             }
             PatchSheet::Pack => at,
@@ -663,7 +828,10 @@ mod tests {
     use crate::patch::check;
 
     fn grid(sheet: PatchSheet) -> PatchGrid<'static> {
-        PatchGrid { sheet, problems: &[] }
+        PatchGrid {
+            sheet,
+            problems: &[],
+        }
     }
 
     #[test]
@@ -672,10 +840,20 @@ mod tests {
         let (_, e) = paste(&grid(PatchSheet::Devices), &mut p, 0, 0, "SB1\tStagebox\tDrum riser\t\t16\t8\nFOH\tdesk\tFOH\t\t48\t16\nMON\tConsole\tMonitor world\t\t48\t16");
         assert!(e.is_empty(), "{e:?}");
         assert_eq!(p.locations.len(), 3, "new locations were added");
-        let (_, e) = paste(&grid(PatchSheet::Lines), &mut p, 0, 0, "MC1\tmulticore\tSB1\tFOH\t16\t50 m");
+        let (_, e) = paste(
+            &grid(PatchSheet::Lines),
+            &mut p,
+            0,
+            0,
+            "MC1\tmulticore\tSB1\tFOH\t16\t50 m",
+        );
         assert!(e.is_empty(), "{e:?}");
         // Inputs: the desk columns follow the devices.
-        let cols: Vec<String> = grid(PatchSheet::Inputs).columns(&p).into_iter().map(|c| c.title).collect();
+        let cols: Vec<String> = grid(PatchSheet::Inputs)
+            .columns(&p)
+            .into_iter()
+            .map(|c| c.title)
+            .collect();
         let foh = cols.iter().position(|c| c == "FOH").unwrap();
         assert_eq!(cols[foh + 1], "MON");
         let g = grid(PatchSheet::Inputs);
@@ -685,14 +863,20 @@ mod tests {
         g.set(&mut p, 0, 7, "SB1").unwrap();
         g.set(&mut p, 0, 8, "1").unwrap();
         g.set(&mut p, 0, foh + 1, "1").unwrap();
-        assert!(p.patch.inputs[0].phantom, "a known condenser switches 48V on");
+        assert!(
+            p.patch.inputs[0].phantom,
+            "a known condenser switches 48V on"
+        );
         assert_eq!(p.patch.inputs[0].feeds.len(), 2, "a split to FOH and MON");
         // The next row follows on.
         g.insert(&mut p, 1);
         assert_eq!(p.patch.inputs[1].no, 2);
         assert_eq!(p.patch.inputs[1].port, Some(2));
         assert_eq!(g.text(&p, 1, 10), "2", "line channel from the port");
-        assert_eq!(g.text(&p, 0, cols.len() - 1), "Kick in (Beta 91)  >  SB1 in 1 (Drum riser)  >  MC1 ch 1  >  FOH 1 / MON 1");
+        assert_eq!(
+            g.text(&p, 0, cols.len() - 1),
+            "Kick in (Beta 91)  >  SB1 in 1 (Drum riser)  >  MC1 ch 1  >  FOH 1 / MON 1"
+        );
         assert!(g.set(&mut p, 0, 7, "SB9").is_err());
         assert!(g.set(&mut p, 0, 4, "huge").is_err());
     }
@@ -700,11 +884,26 @@ mod tests {
     #[test]
     fn problems_mark_their_cells() {
         let mut p = Project::default();
-        paste(&grid(PatchSheet::Devices), &mut p, 0, 0, "SB1\tStagebox\t\t\t8\t4\nFOH\tdesk\t\t\t8\t8");
+        paste(
+            &grid(PatchSheet::Devices),
+            &mut p,
+            0,
+            0,
+            "SB1\tStagebox\t\t\t8\t4\nFOH\tdesk\t\t\t8\t8",
+        );
         let g = grid(PatchSheet::Inputs);
-        paste(&g, &mut p, 0, 0, "1\tKick\t\tSM57\t\t\t\tSB1\t1\t\t\t1\n2\tSnare\t\tSM57\t\t\t\tSB1\t1\t\t\t2");
+        paste(
+            &g,
+            &mut p,
+            0,
+            0,
+            "1\tKick\t\tSM57\t\t\t\tSB1\t1\t\t\t1\n2\tSnare\t\tSM57\t\t\t\tSB1\t1\t\t\t2",
+        );
         let probs = check(&p);
-        let g = PatchGrid { sheet: PatchSheet::Inputs, problems: &probs };
+        let g = PatchGrid {
+            sheet: PatchSheet::Inputs,
+            problems: &probs,
+        };
         let m = g.mark(&p, 1, 8).expect("port clash");
         assert!(m.warn && m.hint.contains("SB1 port 1"), "{}", m.hint);
         assert!(g.mark(&p, 1, 11).is_none());

@@ -6,7 +6,9 @@
 use crate::grid::{col, ColKind, Column, Grid};
 use crate::model::{Id, Project};
 use crate::sheet::{move_rows, parse_color, remove_rows};
-use crate::time::{format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number};
+use crate::time::{
+    format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number,
+};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
@@ -171,7 +173,9 @@ impl Setlist {
         if self.logo.is_empty() {
             return None;
         }
-        base64::engine::general_purpose::STANDARD.decode(&self.logo).ok()
+        base64::engine::general_purpose::STANDARD
+            .decode(&self.logo)
+            .ok()
     }
 
     pub fn set_logo(&mut self, bytes: &[u8]) {
@@ -264,8 +268,17 @@ impl Project {
     /// A new, empty setlist at the end; returns its id.
     pub fn add_setlist(&mut self, name: &str) -> Id {
         let id = self.alloc_id();
-        let band = self.setlists.last().map(|s| s.band.clone()).unwrap_or_default();
-        self.setlists.push(Setlist { id, name: name.into(), band, ..Setlist::default() });
+        let band = self
+            .setlists
+            .last()
+            .map(|s| s.band.clone())
+            .unwrap_or_default();
+        self.setlists.push(Setlist {
+            id,
+            name: name.into(),
+            band,
+            ..Setlist::default()
+        });
         id
     }
 
@@ -277,7 +290,11 @@ impl Project {
         for e in &mut s.entries {
             e.id = self.alloc_id();
         }
-        let at = self.setlists.iter().position(|x| x.id == id).map_or(self.setlists.len(), |i| i + 1);
+        let at = self
+            .setlists
+            .iter()
+            .position(|x| x.id == id)
+            .map_or(self.setlists.len(), |i| i + 1);
         let new = s.id;
         self.setlists.insert(at, s);
         Some(new)
@@ -298,7 +315,11 @@ impl Project {
             return s.id;
         }
         let id = self.alloc_id();
-        self.songs.push(Song { id, title: title.trim().into(), ..Song::default() });
+        self.songs.push(Song {
+            id,
+            title: title.trim().into(),
+            ..Song::default()
+        });
         id
     }
 }
@@ -306,7 +327,11 @@ impl Project {
 /// The text shown for an entry (song title or the special text).
 pub fn entry_title(p: &Project, e: &Entry) -> String {
     match e.kind {
-        EntryKind::Song => e.song.and_then(|id| p.song(id)).map(|s| s.title.clone()).unwrap_or_default(),
+        EntryKind::Song => e
+            .song
+            .and_then(|id| p.song(id))
+            .map(|s| s.title.clone())
+            .unwrap_or_default(),
         _ => e.title.clone(),
     }
 }
@@ -314,7 +339,9 @@ pub fn entry_title(p: &Project, e: &Entry) -> String {
 /// The length of an entry, if known.
 pub fn entry_length(p: &Project, e: &Entry) -> Option<f64> {
     match e.kind {
-        EntryKind::Song => e.duration.or_else(|| e.song.and_then(|id| p.song(id)).and_then(|s| s.duration)),
+        EntryKind::Song => e
+            .duration
+            .or_else(|| e.song.and_then(|id| p.song(id)).and_then(|s| s.duration)),
         _ => e.duration,
     }
 }
@@ -324,7 +351,10 @@ pub fn timing(p: &Project, s: &Setlist) -> Timing {
     let mut t = Timing::default();
     let mut at = 0.0;
     let mut number = 0;
-    let mut part = Part { name: "Set 1".into(), ..Part::default() };
+    let mut part = Part {
+        name: "Set 1".into(),
+        ..Part::default()
+    };
     let mut sets = 1;
     let n = s.entries.len();
     for (i, e) in s.entries.iter().enumerate() {
@@ -344,13 +374,24 @@ pub fn timing(p: &Project, s: &Setlist) -> Timing {
                     t.parts.push(std::mem::take(&mut part));
                 }
                 sets += 1;
-                part = Part { name: format!("Set {sets}"), from: i + 1, to: i + 1, ..Part::default() };
+                part = Part {
+                    name: format!("Set {sets}"),
+                    from: i + 1,
+                    to: i + 1,
+                    ..Part::default()
+                };
             }
             EntryKind::Encore => {
                 if part.to > part.from || part.songs > 0 {
                     t.parts.push(std::mem::take(&mut part));
                 }
-                part = Part { name: "Encore".into(), from: i, to: i + 1, length, ..Part::default() };
+                part = Part {
+                    name: "Encore".into(),
+                    from: i,
+                    to: i + 1,
+                    length,
+                    ..Part::default()
+                };
             }
             _ => {
                 part.to = i + 1;
@@ -360,7 +401,13 @@ pub fn timing(p: &Project, s: &Setlist) -> Timing {
                 }
             }
         }
-        t.entries.push(EntryTime { at, length, clock: s.start.map(|st| st + at), number: num, unknown });
+        t.entries.push(EntryTime {
+            at,
+            length,
+            clock: s.start.map(|st| st + at),
+            number: num,
+            unknown,
+        });
         at += length;
         if is_song {
             t.music += length;
@@ -370,7 +417,10 @@ pub fn timing(p: &Project, s: &Setlist) -> Timing {
             t.unknown += 1;
         }
         // The gap goes between two songs only.
-        let next_song = s.entries.get(i + 1).is_some_and(|x| x.kind == EntryKind::Song);
+        let next_song = s
+            .entries
+            .get(i + 1)
+            .is_some_and(|x| x.kind == EntryKind::Song);
         if is_song && next_song && i + 1 < n && e.transition == Transition::Gap {
             at += s.gap.max(0.0);
             part.length += s.gap.max(0.0);
@@ -418,11 +468,17 @@ impl Grid for SongGrid {
         p.songs.len()
     }
     fn text(&self, p: &Project, row: usize, c: usize) -> String {
-        let Some(s) = p.songs.get(row) else { return String::new() };
+        let Some(s) = p.songs.get(row) else {
+            return String::new();
+        };
         match c {
             10 => {
                 let n = p.song_uses(s.id);
-                if n == 0 { String::new() } else { n.to_string() }
+                if n == 0 {
+                    String::new()
+                } else {
+                    n.to_string()
+                }
             }
             _ => song_text(s, c),
         }
@@ -432,7 +488,10 @@ impl Grid for SongGrid {
         set_song(s, c, v)
     }
     fn color(&self, p: &Project, row: usize) -> String {
-        p.songs.get(row).map(|s| s.color.clone()).unwrap_or_default()
+        p.songs
+            .get(row)
+            .map(|s| s.color.clone())
+            .unwrap_or_default()
     }
     fn editable_rows(&self) -> bool {
         true
@@ -440,7 +499,13 @@ impl Grid for SongGrid {
     fn insert(&self, p: &mut Project, at: usize) -> usize {
         let id = p.alloc_id();
         let at = at.min(p.songs.len());
-        p.songs.insert(at, Song { id, ..Song::default() });
+        p.songs.insert(
+            at,
+            Song {
+                id,
+                ..Song::default()
+            },
+        );
         at
     }
     fn remove(&self, p: &mut Project, rows: &[usize]) {
@@ -478,7 +543,11 @@ fn set_song(s: &mut Song, c: usize, v: &str) -> Result<(), String> {
             s.bpm = if t.is_empty() {
                 None
             } else {
-                Some(parse_number(t).filter(|b| *b > 0.0).ok_or(format!("\"{t}\" is not a tempo"))?)
+                Some(
+                    parse_number(t)
+                        .filter(|b| *b > 0.0)
+                        .ok_or(format!("\"{t}\" is not a tempo"))?,
+                )
             }
         }
         3 => s.duration = parse_opt_duration(t)?,
@@ -497,7 +566,9 @@ fn parse_opt_duration(t: &str) -> Result<Option<f64>, String> {
     if t.is_empty() {
         Ok(None)
     } else {
-        parse_duration(t).map(Some).ok_or(format!("\"{t}\" is not a length (use m:ss)"))
+        parse_duration(t)
+            .map(Some)
+            .ok_or(format!("\"{t}\" is not a length (use m:ss)"))
     }
 }
 
@@ -546,7 +617,10 @@ impl Grid for SetlistGrid {
     }
     fn columns(&self, _p: &Project) -> Vec<Column> {
         use ColKind::*;
-        let kinds = EntryKind::ALL.iter().map(|k| k.label().to_string()).collect();
+        let kinds = EntryKind::ALL
+            .iter()
+            .map(|k| k.label().to_string())
+            .collect();
         let next = vec!["Gap".to_string(), "Attacca".into(), "Segue".into()];
         vec![
             col("No.", Fixed, 40.0),
@@ -570,13 +644,22 @@ impl Grid for SetlistGrid {
     }
     fn text(&self, p: &Project, row: usize, c: usize) -> String {
         use setcol::*;
-        let Some(s) = self.list(p) else { return String::new() };
-        let Some(e) = s.entries.get(row) else { return String::new() };
-        let song = e.song.and_then(|id| p.song(id)).filter(|_| e.kind == EntryKind::Song);
+        let Some(s) = self.list(p) else {
+            return String::new();
+        };
+        let Some(e) = s.entries.get(row) else {
+            return String::new();
+        };
+        let song = e
+            .song
+            .and_then(|id| p.song(id))
+            .filter(|_| e.kind == EntryKind::Song);
         match c {
             NO | START | CLOCK => {
                 let t = timing(p, s);
-                let Some(et) = t.entries.get(row) else { return String::new() };
+                let Some(et) = t.entries.get(row) else {
+                    return String::new();
+                };
                 match c {
                     NO => et.number.map(|n| n.to_string()).unwrap_or_default(),
                     START => format_duration(et.at),
@@ -608,14 +691,20 @@ impl Grid for SetlistGrid {
         let mut e = entry.clone();
         match c {
             KIND => {
-                let k = EntryKind::parse(t).ok_or(format!("\"{t}\" is not a type (use song, break, announcement, changeover or encore)"))?;
+                let k = EntryKind::parse(t).ok_or(format!(
+                    "\"{t}\" is not a type (use song, break, announcement, changeover or encore)"
+                ))?;
                 if k != e.kind {
                     let title = entry_title(p, &e);
                     if k == EntryKind::Song {
                         e.song = (!title.trim().is_empty()).then(|| p.song_for_title(&title));
                         e.title.clear();
                     } else {
-                        e.title = if e.kind == EntryKind::Song || title.is_empty() { k.label().into() } else { title };
+                        e.title = if e.kind == EntryKind::Song || title.is_empty() {
+                            k.label().into()
+                        } else {
+                            title
+                        };
                         e.song = None;
                     }
                     e.kind = k;
@@ -640,20 +729,31 @@ impl Grid for SetlistGrid {
                 }
             }
             LENGTH if e.kind != EntryKind::Song => e.duration = parse_opt_duration(t)?,
-            NEXT => e.transition = Transition::parse(t).ok_or(format!("\"{t}\" is not a transition (use gap, attacca or segue)"))?,
+            NEXT => {
+                e.transition = Transition::parse(t).ok_or(format!(
+                    "\"{t}\" is not a transition (use gap, attacca or segue)"
+                ))?
+            }
             NOTES => e.notes = v.into(),
             NO | START | CLOCK => return Err("this column is worked out".into()),
             _ => {
                 let lc = library_col(c).ok_or("no such column")?;
                 if e.kind != EntryKind::Song {
-                    return if t.is_empty() { Ok(()) } else { Err("only songs have this".into()) };
+                    return if t.is_empty() {
+                        Ok(())
+                    } else {
+                        Err("only songs have this".into())
+                    };
                 }
                 // A song field typed before the title makes an untitled song.
                 let id = match e.song {
                     Some(id) => id,
                     None => {
                         let id = p.alloc_id();
-                        p.songs.push(Song { id, ..Song::default() });
+                        p.songs.push(Song {
+                            id,
+                            ..Song::default()
+                        });
                         e.song = Some(id);
                         id
                     }
@@ -670,9 +770,15 @@ impl Grid for SetlistGrid {
         Ok(())
     }
     fn color(&self, p: &Project, row: usize) -> String {
-        let Some(e) = self.list(p).and_then(|s| s.entries.get(row)) else { return String::new() };
+        let Some(e) = self.list(p).and_then(|s| s.entries.get(row)) else {
+            return String::new();
+        };
         match e.kind {
-            EntryKind::Song => e.song.and_then(|id| p.song(id)).map(|s| s.color.clone()).unwrap_or_default(),
+            EntryKind::Song => e
+                .song
+                .and_then(|id| p.song(id))
+                .map(|s| s.color.clone())
+                .unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -680,9 +786,16 @@ impl Grid for SetlistGrid {
         let s = self.list(p)?;
         let e = s.entries.get(row)?;
         if e.kind != EntryKind::Song && c == setcol::KIND {
-            return Some(crate::grid::CellMark { color: "blue".into(), ..Default::default() });
+            return Some(crate::grid::CellMark {
+                color: "blue".into(),
+                ..Default::default()
+            });
         }
-        if c == setcol::LENGTH && e.kind == EntryKind::Song && entry_length(p, e).is_none() && e.song.is_some() {
+        if c == setcol::LENGTH
+            && e.kind == EntryKind::Song
+            && entry_length(p, e).is_none()
+            && e.song.is_some()
+        {
             return Some(crate::grid::CellMark {
                 warn: true,
                 hint: "No length: the times after this song are too early".into(),
@@ -696,9 +809,17 @@ impl Grid for SetlistGrid {
     }
     fn insert(&self, p: &mut Project, at: usize) -> usize {
         let id = p.alloc_id();
-        let Some(s) = p.setlist_mut(self.0) else { return at };
+        let Some(s) = p.setlist_mut(self.0) else {
+            return at;
+        };
         let at = at.min(s.entries.len());
-        s.entries.insert(at, Entry { id, ..Entry::default() });
+        s.entries.insert(
+            at,
+            Entry {
+                id,
+                ..Entry::default()
+            },
+        );
         at
     }
     fn remove(&self, p: &mut Project, rows: &[usize]) {
@@ -720,7 +841,9 @@ pub fn parse_start(v: &str) -> Result<Option<f64>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    parse_clock(t).map(Some).ok_or(format!("\"{t}\" is not a time of day (use 20:00)"))
+    parse_clock(t)
+        .map(Some)
+        .ok_or(format!("\"{t}\" is not a time of day (use 20:00)"))
 }
 
 /// Remove entries whose song is gone.
@@ -770,7 +893,10 @@ mod tests {
         assert_eq!(t.entries[2].at, 470.0);
         assert_eq!(t.entries[3].at, 650.0);
         assert_eq!(t.entries[4].at, 650.0 + 900.0);
-        assert_eq!(t.entries[4].clock.map(format_clock).as_deref(), Some("20:26"));
+        assert_eq!(
+            t.entries[4].clock.map(format_clock).as_deref(),
+            Some("20:26")
+        );
         assert_eq!(t.parts.len(), 3);
         assert_eq!(t.parts[0].name, "Set 1");
         assert_eq!(t.parts[0].songs, 3);
@@ -780,7 +906,13 @@ mod tests {
         assert_eq!(t.parts[2].songs, 1);
         assert_eq!(t.songs, 5);
         assert_eq!(t.music, 210.0 + 240.0 + 180.0 + 300.0 + 240.0);
-        assert_eq!(t.entries.iter().filter_map(|e| e.number).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
+        assert_eq!(
+            t.entries
+                .iter()
+                .filter_map(|e| e.number)
+                .collect::<Vec<_>>(),
+            vec![1, 2, 3, 4, 5]
+        );
         assert!(t.summary().contains("ends 20:"), "{}", t.summary());
     }
 
@@ -789,17 +921,25 @@ mod tests {
         let (mut p, id) = project();
         let second = p.duplicate_setlist(id).unwrap();
         // A change from one setlist shows in the other.
-        SetlistGrid(second).set(&mut p, 0, setcol::KEY, "F").unwrap();
+        SetlistGrid(second)
+            .set(&mut p, 0, setcol::KEY, "F")
+            .unwrap();
         assert_eq!(SetlistGrid(id).text(&p, 0, setcol::KEY), "F");
         // A title used twice is not renamed: the entry gets a new song.
-        SetlistGrid(second).set(&mut p, 0, setcol::TITLE, "Brand new").unwrap();
+        SetlistGrid(second)
+            .set(&mut p, 0, setcol::TITLE, "Brand new")
+            .unwrap();
         assert_eq!(SetlistGrid(id).text(&p, 0, setcol::TITLE), "Opener");
         assert_eq!(p.songs.len(), 6);
         // A title used once is renamed in the library.
-        SetlistGrid(second).set(&mut p, 0, setcol::TITLE, "Brand new (live)").unwrap();
+        SetlistGrid(second)
+            .set(&mut p, 0, setcol::TITLE, "Brand new (live)")
+            .unwrap();
         assert_eq!(p.songs.len(), 6);
         // A known title links.
-        SetlistGrid(second).set(&mut p, 0, setcol::TITLE, "third").unwrap();
+        SetlistGrid(second)
+            .set(&mut p, 0, setcol::TITLE, "third")
+            .unwrap();
         assert_eq!(SetlistGrid(second).text(&p, 0, setcol::TITLE), "Third");
     }
 

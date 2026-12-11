@@ -63,7 +63,8 @@ impl Document {
             return r;
         }
         let now = Instant::now();
-        let merge = matches!(&self.last, Some((k, t)) if k == key && now.duration_since(*t) < COALESCE);
+        let merge =
+            matches!(&self.last, Some((k, t)) if k == key && now.duration_since(*t) < COALESCE);
         if !merge {
             self.undo.push_back(before);
             if self.undo.len() > UNDO_LIMIT {
@@ -95,8 +96,7 @@ impl Document {
         let Some(prev) = self.undo.pop_back() else {
             return false;
         };
-        self.redo
-            .push(std::mem::replace(&mut self.project, prev));
+        self.redo.push(std::mem::replace(&mut self.project, prev));
         self.last = None;
         self.dirty = true;
         self.generation = next_generation();
@@ -193,6 +193,9 @@ mod tests {
         let path = d.save(Some(&dir.path().join("x"))).unwrap();
         assert!(path.ends_with("x.blueprint") && !d.dirty);
         assert_eq!(d.title(), "Show");
-        assert_eq!(Document::open(&path).unwrap().project.meta.production, "Show");
+        assert_eq!(
+            Document::open(&path).unwrap().project.meta.production,
+            "Show"
+        );
     }
 }

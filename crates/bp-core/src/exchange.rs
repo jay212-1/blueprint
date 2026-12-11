@@ -209,7 +209,11 @@ pub struct SceneDca {
 pub fn export(p: &Project, generator: &str) -> Exchange {
     let pa = &p.patch;
     let desks = pa.desks();
-    let person = |id: Option<crate::model::Id>| id.and_then(|i| p.person(i)).map(|x| x.name.clone()).unwrap_or_default();
+    let person = |id: Option<crate::model::Id>| {
+        id.and_then(|i| p.person(i))
+            .map(|x| x.name.clone())
+            .unwrap_or_default()
+    };
     let mut inputs: Vec<InputChannel> = pa
         .inputs
         .iter()
@@ -225,9 +229,19 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
                 performer: person(i.performer),
                 stagebox: device_label(p, i.stagebox),
                 port: i.port,
-                line: line.map(|(l, _)| link_label(p, Some(l))).unwrap_or_default(),
+                line: line
+                    .map(|(l, _)| link_label(p, Some(l)))
+                    .unwrap_or_default(),
                 line_channel: line.and_then(|(_, c)| c),
-                desks: desks.iter().filter_map(|d| i.feed(*d).map(|channel| DeskChannel { desk: device_label(p, Some(*d)), channel })).collect(),
+                desks: desks
+                    .iter()
+                    .filter_map(|d| {
+                        i.feed(*d).map(|channel| DeskChannel {
+                            desk: device_label(p, Some(*d)),
+                            channel,
+                        })
+                    })
+                    .collect(),
                 notes: i.notes.clone(),
             }
         })
@@ -267,8 +281,19 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
         .map(|(si, s)| {
             let mut mics = Vec::new();
             for (ci, tx) in view.txs.iter().enumerate() {
-                for w in view.cells.get(si).and_then(|r| r.get(ci)).into_iter().flatten() {
-                    mics.push(SceneMic { channel: tx_label(p, *tx), role: role(w.role), performer: person(w.person), b: w.b });
+                for w in view
+                    .cells
+                    .get(si)
+                    .and_then(|r| r.get(ci))
+                    .into_iter()
+                    .flatten()
+                {
+                    mics.push(SceneMic {
+                        channel: tx_label(p, *tx),
+                        role: role(w.role),
+                        performer: person(w.person),
+                        b: w.b,
+                    });
                 }
             }
             let mut dcas: Vec<SceneDca> = p
@@ -276,10 +301,19 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
                 .dca
                 .iter()
                 .filter(|d| d.scene == s.id)
-                .map(|d| SceneDca { dca: d.dca, label: d.label.clone(), channels: dca_channels(p, s.id, d) })
+                .map(|d| SceneDca {
+                    dca: d.dca,
+                    label: d.label.clone(),
+                    channels: dca_channels(p, s.id, d),
+                })
                 .collect();
             dcas.sort_by_key(|d| d.dca);
-            Scene { number: s.number.clone(), title: s.title.clone(), mics, dcas }
+            Scene {
+                number: s.number.clone(),
+                title: s.title.clone(),
+                mics,
+                dcas,
+            }
         })
         .collect();
     let devices = pa
@@ -288,7 +322,11 @@ pub fn export(p: &Project, generator: &str) -> Exchange {
         .map(|d| ExDevice {
             name: d.name.clone(),
             kind: kind_name(d.kind).into(),
-            location: d.location.and_then(|l| p.locations.iter().find(|x| x.id == l)).map(|l| l.name.clone()).unwrap_or_default(),
+            location: d
+                .location
+                .and_then(|l| p.locations.iter().find(|x| x.id == l))
+                .map(|l| l.name.clone())
+                .unwrap_or_default(),
             model: d.model.clone(),
             address: d.address.trim().to_string(),
             notes: d.notes.clone(),
@@ -358,12 +396,16 @@ pub fn to_json(x: &Exchange) -> Result<String, String> {
 /// Read an exchange file (any tool's), refusing other formats and newer
 /// versions.
 pub fn read(json: &str) -> Result<Exchange, String> {
-    let x: Exchange = serde_json::from_str(json).map_err(|e| format!("not an exchange file: {e}"))?;
+    let x: Exchange =
+        serde_json::from_str(json).map_err(|e| format!("not an exchange file: {e}"))?;
     if x.format != FORMAT {
         return Err(format!("not an exchange file (format \"{}\")", x.format));
     }
     if x.version > VERSION {
-        return Err(format!("written by a newer program (version {}); update Blueprint", x.version));
+        return Err(format!(
+            "written by a newer program (version {}); update Blueprint",
+            x.version
+        ));
     }
     Ok(x)
 }
@@ -375,21 +417,36 @@ mod tests {
     #[test]
     fn devices_go_out_with_kind_location_and_address() {
         let mut p = crate::demo::band();
-        let sb = p.patch.devices.iter().position(|d| d.name == "SB1").unwrap();
+        let sb = p
+            .patch
+            .devices
+            .iter()
+            .position(|d| d.name == "SB1")
+            .unwrap();
         p.patch.devices[sb].address = "192.168.1.31".into();
         let x = export(&p, "Blueprint test");
         assert_eq!(x.devices.len(), p.patch.devices.len());
         let d = x.devices.iter().find(|d| d.name == "SB1").unwrap();
-        assert_eq!((d.kind.as_str(), d.address.as_str()), ("stagebox", "192.168.1.31"));
+        assert_eq!(
+            (d.kind.as_str(), d.address.as_str()),
+            ("stagebox", "192.168.1.31")
+        );
         assert!(!d.location.is_empty());
         assert!(x.devices.iter().any(|d| d.kind == "console"));
         // Older readers and files: devices are optional.
         let old = read(r#"{"format":"showtime-exchange","version":1}"#).unwrap();
         assert!(old.devices.is_empty());
         // The project file leaves empty addresses out.
-        let other = p.patch.devices.iter().find(|d| d.address.is_empty()).unwrap();
+        let other = p
+            .patch
+            .devices
+            .iter()
+            .find(|d| d.address.is_empty())
+            .unwrap();
         assert!(!serde_json::to_string(other).unwrap().contains("address"));
-        assert!(serde_json::to_string(&p.patch.devices[sb]).unwrap().contains("\"address\":\"192.168.1.31\""));
+        assert!(serde_json::to_string(&p.patch.devices[sb])
+            .unwrap()
+            .contains("\"address\":\"192.168.1.31\""));
     }
 
     #[test]
@@ -402,10 +459,20 @@ mod tests {
         assert_eq!(s.entries.len(), p.setlists[0].entries.len());
         // Every song entry names a song of the library.
         for e in s.entries.iter().filter(|e| e.kind == "song") {
-            assert!(x.songs.iter().any(|song| song.title == e.title), "{}", e.title);
+            assert!(
+                x.songs.iter().any(|song| song.title == e.title),
+                "{}",
+                e.title
+            );
         }
-        assert!(s.entries.iter().all(|e| ["gap", "attacca", "segue"].contains(&e.transition.as_str())));
-        assert!(x.songs.iter().any(|s| s.bpm.is_some() && s.duration.is_some()));
+        assert!(s
+            .entries
+            .iter()
+            .all(|e| ["gap", "attacca", "segue"].contains(&e.transition.as_str())));
+        assert!(x
+            .songs
+            .iter()
+            .any(|s| s.bpm.is_some() && s.duration.is_some()));
         // Older files have neither.
         let old = read(r#"{"format":"showtime-exchange","version":1}"#).unwrap();
         assert!(old.songs.is_empty() && old.setlists.is_empty());
@@ -417,15 +484,28 @@ mod tests {
         let x = export(&p, "Blueprint test");
         assert_eq!(x.inputs.len(), 26);
         let kick = &x.inputs[0];
-        assert_eq!((kick.channel, kick.name.as_str(), kick.stagebox.as_str(), kick.port), (1, "Kick in", "SB1", Some(1)));
+        assert_eq!(
+            (
+                kick.channel,
+                kick.name.as_str(),
+                kick.stagebox.as_str(),
+                kick.port
+            ),
+            (1, "Kick in", "SB1", Some(1))
+        );
         assert_eq!(kick.line, "MC1");
         assert!(kick.desks.iter().any(|d| d.desk == "MON"));
-        assert!(x.outputs.iter().any(|o| o.destination == "iem" && o.performer == "Ida Lorenz"));
+        assert!(x
+            .outputs
+            .iter()
+            .any(|o| o.destination == "iem" && o.performer == "Ida Lorenz"));
         let json = to_json(&x).unwrap();
         assert!(json.contains("\"format\": \"showtime-exchange\""));
         assert_eq!(read(&json).unwrap(), x);
         // Unknown fields are fine, newer versions and other formats are not.
-        assert!(read(&json.replacen("\"version\": 1", "\"version\": 1, \"later\": true", 1)).is_ok());
+        assert!(
+            read(&json.replacen("\"version\": 1", "\"version\": 1, \"later\": true", 1)).is_ok()
+        );
         assert!(read(&json.replacen("\"version\": 1", "\"version\": 2", 1)).is_err());
         assert!(read("{\"format\": \"other\"}").is_err());
     }
@@ -438,7 +518,13 @@ mod tests {
         assert!(!x.transmitters.is_empty());
         let first = &x.scenes[0];
         assert!(!first.mics.is_empty());
-        assert!(first.mics.iter().all(|m| !m.role.is_empty() && !m.channel.is_empty()));
-        assert!(x.scenes.iter().any(|s| !s.dcas.is_empty()), "the demo programs DCAs");
+        assert!(first
+            .mics
+            .iter()
+            .all(|m| !m.role.is_empty() && !m.channel.is_empty()));
+        assert!(
+            x.scenes.iter().any(|s| !s.dcas.is_empty()),
+            "the demo programs DCAs"
+        );
     }
 }

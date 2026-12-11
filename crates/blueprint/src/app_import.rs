@@ -59,9 +59,10 @@ impl App {
         if !self.dialogs {
             return None;
         }
-        let mut d = rfd::FileDialog::new()
-            .set_title("Import rows")
-            .add_filter("Tables", &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"]);
+        let mut d = rfd::FileDialog::new().set_title("Import rows").add_filter(
+            "Tables",
+            &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"],
+        );
         if let Some(dir) = &self.settings.last_dir {
             d = d.set_directory(dir);
         }
@@ -72,7 +73,11 @@ impl App {
         if !self.dialogs {
             return None;
         }
-        let name = self.doc.as_ref().map(|d| d.title()).unwrap_or_else(|| "Untitled".into());
+        let name = self
+            .doc
+            .as_ref()
+            .map(|d| d.title())
+            .unwrap_or_else(|| "Untitled".into());
         let what = grid.key().replace([':', '/'], " ");
         let mut d = rfd::FileDialog::new()
             .set_title("Export CSV")
@@ -81,20 +86,34 @@ impl App {
         if let Some(dir) = &self.settings.last_dir {
             d = d.set_directory(dir);
         }
-        d.save_file().map(|p| if p.extension().is_none() { p.with_extension("csv") } else { p })
+        d.save_file().map(|p| {
+            if p.extension().is_none() {
+                p.with_extension("csv")
+            } else {
+                p
+            }
+        })
     }
 
     /// Read a file for the table and show the column matching. False when
     /// the file could not be read (the message says why).
     pub fn start_import(&mut self, grid: &dyn Grid, path: &Path) -> bool {
-        let Some(doc) = self.doc.as_ref() else { return false };
+        let Some(doc) = self.doc.as_ref() else {
+            return false;
+        };
         match read_file(path) {
             Ok(tables) => {
                 let columns = grid.columns(&doc.project);
-                let header = tables.first().and_then(|t| t.rows.first()).is_some_and(|r| has_header(r, &columns));
+                let header = tables
+                    .first()
+                    .and_then(|t| t.rows.first())
+                    .is_some_and(|r| has_header(r, &columns));
                 let mut st = ImportState {
                     key: grid.key(),
-                    file: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                    file: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default(),
                     tables,
                     sheet: 0,
                     header,
@@ -112,7 +131,9 @@ impl App {
     }
 
     pub(crate) fn import_panel(&mut self, ui: &mut egui::Ui, grid: &dyn Grid) {
-        let (Some(doc), Some(st)) = (self.doc.as_ref(), self.import.as_mut()) else { return };
+        let (Some(doc), Some(st)) = (self.doc.as_ref(), self.import.as_mut()) else {
+            return;
+        };
         let columns = grid.columns(&doc.project);
         let mut done = None;
         egui::Frame::new()
@@ -218,22 +239,36 @@ impl App {
         let after = grid.len(&doc.project);
         let state = self.tables.entry(st.key.clone()).or_default();
         state.select(&(before..after).collect::<Vec<_>>());
-        let added = format!("Imported {} row{}.", report.rows, if report.rows == 1 { "" } else { "s" });
+        let added = format!(
+            "Imported {} row{}.",
+            report.rows,
+            if report.rows == 1 { "" } else { "s" }
+        );
         if report.problems.is_empty() {
             self.notify(added, false);
         } else {
             let n = report.problems.len();
-            let mut list = report.problems.iter().take(15).cloned().collect::<Vec<_>>().join("\n");
+            let mut list = report
+                .problems
+                .iter()
+                .take(15)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n");
             if n > 15 {
                 list.push_str(&format!("\n… and {} more", n - 15));
             }
-            self.message(format!("{added} These values were not taken (fix them in the table):\n\n{list}"));
+            self.message(format!(
+                "{added} These values were not taken (fix them in the table):\n\n{list}"
+            ));
         }
     }
 
     /// Write the table as CSV. True when written.
     pub fn export_csv(&mut self, grid: &dyn Grid, path: &Path) -> bool {
-        let Some(doc) = self.doc.as_ref() else { return false };
+        let Some(doc) = self.doc.as_ref() else {
+            return false;
+        };
         // A BOM so Excel reads umlauts right.
         let mut bytes = b"\xef\xbb\xbf".to_vec();
         bytes.extend(to_csv(grid, &doc.project).into_bytes());

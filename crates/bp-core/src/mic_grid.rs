@@ -4,9 +4,9 @@
 //! [`MicView`] built for the project as it is now.
 
 use crate::grid::{col, CellMark, ColKind, Column, Grid};
-use crate::mic::{wear_color, 
-    dca_channels, dca_text, parse_dca, performer, tx_label, tx_named, wears_text, MicView,
-    Problem, VariantCast, POSITIONS,
+use crate::mic::{
+    dca_channels, dca_text, parse_dca, performer, tx_label, tx_named, wear_color, wears_text,
+    MicView, Problem, VariantCast, POSITIONS,
 };
 use crate::model::{Id, Project, TxStatus};
 use crate::sheet::{parse_flag, parse_roles};
@@ -74,11 +74,16 @@ pub struct MicGrid<'v> {
 }
 
 fn scene_no(p: &Project, i: usize) -> String {
-    p.scenes.get(i).map(|s| s.number.clone()).unwrap_or_default()
+    p.scenes
+        .get(i)
+        .map(|s| s.number.clone())
+        .unwrap_or_default()
 }
 
 fn person_label(p: &Project, id: Option<Id>) -> String {
-    id.and_then(|i| p.person(i)).map(|x| x.name.clone()).unwrap_or_default()
+    id.and_then(|i| p.person(i))
+        .map(|x| x.name.clone())
+        .unwrap_or_default()
 }
 
 fn tx_choices(p: &Project) -> Vec<String> {
@@ -119,11 +124,10 @@ fn parse_capsule(p: &Project, v: &str) -> Result<Option<Id>, String> {
     if t.is_empty() {
         return Ok(None);
     }
-    if let Some(c) = p
-        .capsules
-        .iter()
-        .find(|c| capsule_label(p, c.id).eq_ignore_ascii_case(t) || (!c.serial.is_empty() && c.serial.eq_ignore_ascii_case(t)))
-    {
+    if let Some(c) = p.capsules.iter().find(|c| {
+        capsule_label(p, c.id).eq_ignore_ascii_case(t)
+            || (!c.serial.is_empty() && c.serial.eq_ignore_ascii_case(t))
+    }) {
         return Ok(Some(c.id));
     }
     // "C3" alone.
@@ -152,9 +156,11 @@ fn tx_title(p: &Project, tx: Id) -> String {
 fn freq_rows(p: &Project) -> Vec<Id> {
     let mut v: Vec<&crate::model::Transmitter> = p.transmitters.iter().collect();
     v.sort_by(|a, b| {
-        a.band
-            .cmp(&b.band)
-            .then(a.frequency.unwrap_or(f64::MAX).total_cmp(&b.frequency.unwrap_or(f64::MAX)))
+        a.band.cmp(&b.band).then(
+            a.frequency
+                .unwrap_or(f64::MAX)
+                .total_cmp(&b.frequency.unwrap_or(f64::MAX)),
+        )
     });
     v.into_iter().map(|t| t.id).collect()
 }
@@ -169,12 +175,16 @@ impl MicGrid<'_> {
                 match (scene, tx) {
                     (Some(sc), Some(tx)) => {
                         (s == Some(sc) && t == Some(tx))
-                            || (s.is_none() && t == Some(tx) && matches!(x, Problem::NotActive { .. }))
+                            || (s.is_none()
+                                && t == Some(tx)
+                                && matches!(x, Problem::NotActive { .. }))
                     }
                     (Some(sc), None) => s == Some(sc) && t.is_none(),
                     (None, Some(tx)) => match x {
                         Problem::DuplicateFrequency { a, b, .. } => *a == tx || *b == tx,
-                        Problem::Intermod { a, b, victim, .. } => *a == tx || *b == tx || *victim == tx,
+                        Problem::Intermod { a, b, victim, .. } => {
+                            *a == tx || *b == tx || *victim == tx
+                        }
                         Problem::NotActive { tx: t, .. } => *t == tx,
                         _ => false,
                     },
@@ -222,7 +232,11 @@ impl Grid for MicGrid<'_> {
                     fixed("Transmitters", 140.0),
                     col("Capsule", Choice(caps.clone()), 150.0),
                     col("B capsule", Choice(caps), 130.0),
-                    col("Position", Choice(POSITIONS.iter().map(|s| s.to_string()).collect()), 100.0),
+                    col(
+                        "Position",
+                        Choice(POSITIONS.iter().map(|s| s.to_string()).collect()),
+                        100.0,
+                    ),
                     col("Notes", Text, 220.0),
                 ]
             }
@@ -247,7 +261,11 @@ impl Grid for MicGrid<'_> {
                 fixed("TX", 50.0),
                 fixed("Name", 120.0),
                 fixed("Battery", 90.0),
-                col("Before show", Choice(vec![String::new(), "yes".into()]), 90.0),
+                col(
+                    "Before show",
+                    Choice(vec![String::new(), "yes".into()]),
+                    90.0,
+                ),
                 col("Interval", Choice(vec![String::new(), "yes".into()]), 80.0),
                 col("Also after scene", Text, 120.0),
                 col("Notes", Text, 240.0),
@@ -263,7 +281,11 @@ impl Grid for MicGrid<'_> {
             MicSheet::Variants => {
                 let mut c = vec![fixed("Role", 170.0), fixed("First cast", 160.0)];
                 for v in &p.mic.variants {
-                    let t = if v.name.trim().is_empty() { "Unnamed cast".to_string() } else { v.name.clone() };
+                    let t = if v.name.trim().is_empty() {
+                        "Unnamed cast".to_string()
+                    } else {
+                        v.name.clone()
+                    };
                     c.push(col(t, Person, 160.0));
                 }
                 c
@@ -287,7 +309,11 @@ impl Grid for MicGrid<'_> {
         match self.sheet {
             MicSheet::Plot => match c {
                 0 => scene_no(p, row),
-                1 => p.scenes.get(row).map(|s| s.title.clone()).unwrap_or_default(),
+                1 => p
+                    .scenes
+                    .get(row)
+                    .map(|s| s.title.clone())
+                    .unwrap_or_default(),
                 _ => self
                     .view
                     .cells
@@ -297,19 +323,29 @@ impl Grid for MicGrid<'_> {
                     .unwrap_or_default(),
             },
             MicSheet::Tracks => {
-                let Some(r) = p.roles.get(row) else { return String::new() };
+                let Some(r) = p.roles.get(row) else {
+                    return String::new();
+                };
                 let t = plan.track(r.id);
                 match c {
                     0 => r.name.clone(),
                     1 => person_label(p, performer(p, r.id)),
-                    2 => t.and_then(|t| t.tx).map(|x| tx_label(p, x)).unwrap_or_default(),
-                    3 => t.and_then(|t| t.tx_b).map(|x| tx_label(p, x)).unwrap_or_default(),
+                    2 => t
+                        .and_then(|t| t.tx)
+                        .map(|x| tx_label(p, x))
+                        .unwrap_or_default(),
+                    3 => t
+                        .and_then(|t| t.tx_b)
+                        .map(|x| tx_label(p, x))
+                        .unwrap_or_default(),
                     4 => t.map(|t| t.notes.clone()).unwrap_or_default(),
                     _ => String::new(),
                 }
             }
             MicSheet::Performers => {
-                let Some(x) = p.cast.get(row) else { return String::new() };
+                let Some(x) = p.cast.get(row) else {
+                    return String::new();
+                };
                 let f = plan.fitting(x.id);
                 match c {
                     0 => x.name.clone(),
@@ -334,15 +370,23 @@ impl Grid for MicGrid<'_> {
                         })
                         .collect::<Vec<_>>()
                         .join(", "),
-                    3 => f.and_then(|f| f.capsule).map(|c| capsule_label(p, c)).unwrap_or_default(),
-                    4 => f.and_then(|f| f.capsule_b).map(|c| capsule_label(p, c)).unwrap_or_default(),
+                    3 => f
+                        .and_then(|f| f.capsule)
+                        .map(|c| capsule_label(p, c))
+                        .unwrap_or_default(),
+                    4 => f
+                        .and_then(|f| f.capsule_b)
+                        .map(|c| capsule_label(p, c))
+                        .unwrap_or_default(),
                     5 => f.map(|f| f.position.clone()).unwrap_or_default(),
                     6 => f.map(|f| f.notes.clone()).unwrap_or_default(),
                     _ => String::new(),
                 }
             }
             MicSheet::Swaps => {
-                let Some(s) = self.view.swaps.get(row) else { return String::new() };
+                let Some(s) = self.view.swaps.get(row) else {
+                    return String::new();
+                };
                 let who = |w: &crate::mic::Wear| {
                     let role = p.role(w.role).map(|r| r.name.clone()).unwrap_or_default();
                     match w.person.and_then(|i| p.person(i)) {
@@ -350,7 +394,10 @@ impl Grid for MicGrid<'_> {
                         None => role,
                     }
                 };
-                let note = p.scenes.get(s.before).and_then(|sc| plan.swap_note(s.tx, sc.id));
+                let note = p
+                    .scenes
+                    .get(s.before)
+                    .and_then(|sc| plan.swap_note(s.tx, sc.id));
                 match c {
                     0 => scene_no(p, s.before),
                     1 => tx_label(p, s.tx),
@@ -364,7 +411,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Dca => {
-                let Some(s) = p.scenes.get(row) else { return String::new() };
+                let Some(s) = p.scenes.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => s.number.clone(),
                     1 => s.title.clone(),
@@ -375,7 +424,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Battery => {
-                let Some(tx) = self.view.txs.get(row) else { return String::new() };
+                let Some(tx) = self.view.txs.get(row) else {
+                    return String::new();
+                };
                 let t = p.transmitters.iter().find(|t| t.id == *tx);
                 let rule = plan.battery_rule(*tx);
                 let yes = |b: bool| if b { "yes".to_string() } else { String::new() };
@@ -396,7 +447,10 @@ impl Grid for MicGrid<'_> {
             }
             MicSheet::Frequencies => {
                 let rows = freq_rows(p);
-                let Some(t) = rows.get(row).and_then(|id| p.transmitters.iter().find(|t| t.id == *id)) else {
+                let Some(t) = rows
+                    .get(row)
+                    .and_then(|id| p.transmitters.iter().find(|t| t.id == *id))
+                else {
                     return String::new();
                 };
                 match c {
@@ -413,7 +467,11 @@ impl Grid for MicGrid<'_> {
                             .map(|x| x.message(p))
                             .collect();
                         if msgs.is_empty() {
-                            if t.frequency.is_some() { "ok".into() } else { String::new() }
+                            if t.frequency.is_some() {
+                                "ok".into()
+                            } else {
+                                String::new()
+                            }
                         } else {
                             msgs.join("; ")
                         }
@@ -422,7 +480,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Variants => {
-                let Some(r) = p.roles.get(row) else { return String::new() };
+                let Some(r) = p.roles.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => r.name.clone(),
                     1 => person_label(p, r.lead()),
@@ -440,7 +500,10 @@ impl Grid for MicGrid<'_> {
         let v = value.trim_end_matches(['\r', '\n']);
         match self.sheet {
             MicSheet::Plot => {
-                let (Some(scene), Some(tx)) = (p.scenes.get(row).map(|s| s.id), c.checked_sub(2).and_then(|i| self.view.txs.get(i)).copied()) else {
+                let (Some(scene), Some(tx)) = (
+                    p.scenes.get(row).map(|s| s.id),
+                    c.checked_sub(2).and_then(|i| self.view.txs.get(i)).copied(),
+                ) else {
                     return Ok(());
                 };
                 // Role names, or people on stage in this scene.
@@ -489,7 +552,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Tracks => {
-                let Some(role) = p.roles.get(row).map(|r| r.id) else { return Ok(()) };
+                let Some(role) = p.roles.get(row).map(|r| r.id) else {
+                    return Ok(());
+                };
                 match c {
                     2 => {
                         let tx = parse_tx(p, v)?;
@@ -504,7 +569,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Performers => {
-                let Some(person) = p.cast.get(row).map(|x| x.id) else { return Ok(()) };
+                let Some(person) = p.cast.get(row).map(|x| x.id) else {
+                    return Ok(());
+                };
                 match c {
                     3 => {
                         let cap = parse_capsule(p, v)?;
@@ -520,8 +587,12 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Swaps => {
-                let Some(s) = self.view.swaps.get(row) else { return Ok(()) };
-                let Some(scene) = p.scenes.get(s.before).map(|x| x.id) else { return Ok(()) };
+                let Some(s) = self.view.swaps.get(row) else {
+                    return Ok(());
+                };
+                let Some(scene) = p.scenes.get(s.before).map(|x| x.id) else {
+                    return Ok(());
+                };
                 let n = p.mic.swap_note_mut(s.tx, scene);
                 match c {
                     5 => n.location = v.trim().to_string(),
@@ -531,7 +602,9 @@ impl Grid for MicGrid<'_> {
                 }
             }
             MicSheet::Dca => {
-                let Some(scene) = p.scenes.get(row).map(|s| s.id) else { return Ok(()) };
+                let Some(scene) = p.scenes.get(row).map(|s| s.id) else {
+                    return Ok(());
+                };
                 if c < 2 {
                     return Ok(());
                 }
@@ -539,11 +612,18 @@ impl Grid for MicGrid<'_> {
                 let (label, roles) = parse_dca(p, v)?;
                 p.mic.dca.retain(|d| !(d.scene == scene && d.dca == dca));
                 if !label.is_empty() || !roles.is_empty() {
-                    p.mic.dca.push(crate::mic::DcaAssign { scene, dca, label, roles });
+                    p.mic.dca.push(crate::mic::DcaAssign {
+                        scene,
+                        dca,
+                        label,
+                        roles,
+                    });
                 }
             }
             MicSheet::Battery => {
-                let Some(tx) = self.view.txs.get(row).copied() else { return Ok(()) };
+                let Some(tx) = self.view.txs.get(row).copied() else {
+                    return Ok(());
+                };
                 match c {
                     3 => {
                         let f = parse_flag(v)?;
@@ -561,7 +641,10 @@ impl Grid for MicGrid<'_> {
                             Some(
                                 p.scenes
                                     .iter()
-                                    .find(|s| s.number.trim().eq_ignore_ascii_case(t) || s.title.trim().eq_ignore_ascii_case(t))
+                                    .find(|s| {
+                                        s.number.trim().eq_ignore_ascii_case(t)
+                                            || s.title.trim().eq_ignore_ascii_case(t)
+                                    })
                                     .ok_or_else(|| format!("no scene \"{t}\""))?
                                     .id,
                             )
@@ -574,8 +657,12 @@ impl Grid for MicGrid<'_> {
             }
             MicSheet::Frequencies => {}
             MicSheet::Variants => {
-                let Some(role) = p.roles.get(row).map(|r| r.id) else { return Ok(()) };
-                let Some(i) = self.variant_of_column(p, c) else { return Ok(()) };
+                let Some(role) = p.roles.get(row).map(|r| r.id) else {
+                    return Ok(());
+                };
+                let Some(i) = self.variant_of_column(p, c) else {
+                    return Ok(());
+                };
                 let person = if v.trim().is_empty() {
                     None
                 } else {
@@ -598,9 +685,11 @@ impl Grid for MicGrid<'_> {
     fn color(&self, p: &Project, row: usize) -> String {
         match self.sheet {
             MicSheet::Performers => p.cast.get(row).map(|x| x.color.clone()).unwrap_or_default(),
-            MicSheet::Tracks | MicSheet::Variants => {
-                p.roles.get(row).map(|x| x.color.clone()).unwrap_or_default()
-            }
+            MicSheet::Tracks | MicSheet::Variants => p
+                .roles
+                .get(row)
+                .map(|x| x.color.clone())
+                .unwrap_or_default(),
             MicSheet::Frequencies => freq_rows(p)
                 .get(row)
                 .and_then(|id| p.transmitters.iter().find(|t| t.id == *id))
@@ -617,7 +706,11 @@ impl Grid for MicGrid<'_> {
                     let probs = self.problems_at(Some(row), None);
                     return (!probs.is_empty()).then(|| CellMark {
                         warn: true,
-                        hint: probs.iter().map(|x| x.message(p)).collect::<Vec<_>>().join("\n"),
+                        hint: probs
+                            .iter()
+                            .map(|x| x.message(p))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
                         ..CellMark::default()
                     });
                 }
@@ -643,11 +736,18 @@ impl Grid for MicGrid<'_> {
                     ));
                 }
                 if let Some(s) = self.view.swap_at(row, tx) {
-                    let from = s.from.person.and_then(|i| p.person(i)).map(|x| x.name.clone()).unwrap_or_default();
+                    let from = s
+                        .from
+                        .person
+                        .and_then(|i| p.person(i))
+                        .map(|x| x.name.clone())
+                        .unwrap_or_default();
                     hint.push(format!(
                         "Swap from {from} after scene {}{}",
                         scene_no(p, s.after),
-                        s.window.map(|w| format!(", {} to do it", format_duration(w))).unwrap_or_default()
+                        s.window
+                            .map(|w| format!(", {} to do it", format_duration(w)))
+                            .unwrap_or_default()
                     ));
                 }
                 let probs = self.problems_at(Some(row), Some(tx));
@@ -663,19 +763,31 @@ impl Grid for MicGrid<'_> {
                         ghost: wears_text(p, std::slice::from_ref(w)),
                         hint: format!(
                             "Off stage: {} keeps the transmitter on (channel down)",
-                            person.map(|x| x.name.clone()).or_else(|| p.role(w.role).map(|r| r.name.clone())).unwrap_or_default()
+                            person
+                                .map(|x| x.name.clone())
+                                .or_else(|| p.role(w.role).map(|r| r.name.clone()))
+                                .unwrap_or_default()
                         ),
                         ..CellMark::default()
                     });
                 }
-                Some(CellMark { color, warn, hint: hint.join("\n"), ..CellMark::default() })
+                Some(CellMark {
+                    color,
+                    warn,
+                    hint: hint.join("\n"),
+                    ..CellMark::default()
+                })
             }
             MicSheet::Dca => {
                 let scene = p.scenes.get(row)?;
                 let d = p.mic.dca_cell(scene.id, c.checked_sub(1)? as u32)?;
                 let ch = dca_channels(p, scene.id, d);
                 Some(CellMark {
-                    hint: if ch.is_empty() { "No channels".into() } else { format!("Channels {}", ch.join(", ")) },
+                    hint: if ch.is_empty() {
+                        "No channels".into()
+                    } else {
+                        format!("Channels {}", ch.join(", "))
+                    },
                     ..CellMark::default()
                 })
             }
@@ -683,8 +795,13 @@ impl Grid for MicGrid<'_> {
                 let rows = freq_rows(p);
                 let tx = *rows.get(row)?;
                 let probs = self.problems_at(None, Some(tx));
-                let warn = probs.iter().any(|x| !matches!(x, Problem::NotActive { .. }));
-                warn.then(|| CellMark { warn, ..CellMark::default() })
+                let warn = probs
+                    .iter()
+                    .any(|x| !matches!(x, Problem::NotActive { .. }));
+                warn.then(|| CellMark {
+                    warn,
+                    ..CellMark::default()
+                })
             }
             MicSheet::Swaps => {
                 let s = self.view.swaps.get(row)?;
@@ -699,7 +816,9 @@ impl Grid for MicGrid<'_> {
                 let role = p.roles.get(row)?;
                 let t = p.mic.track(role.id)?;
                 let bad = [t.tx, t.tx_b].into_iter().flatten().find(|tx| {
-                    p.transmitters.iter().any(|x| x.id == *tx && x.status != TxStatus::Active)
+                    p.transmitters
+                        .iter()
+                        .any(|x| x.id == *tx && x.status != TxStatus::Active)
                 })?;
                 (c == 2 || c == 3).then(|| CellMark {
                     warn: true,
@@ -727,20 +846,40 @@ mod tests {
         let mut p = Project::default();
         for n in ["Anna", "Ben"] {
             let id = p.alloc_id();
-            p.cast.push(Person { id, name: n.into(), ..Person::default() });
+            p.cast.push(Person {
+                id,
+                name: n.into(),
+                ..Person::default()
+            });
         }
         for (n, who) in [("Mara", 0), ("Tobias", 1)] {
             let id = p.alloc_id();
             let person = p.cast[who].id;
-            p.roles.push(Role { id, name: n.into(), casting: vec![Casting { person, kind: CastKind::Lead }], ..Role::default() });
+            p.roles.push(Role {
+                id,
+                name: n.into(),
+                casting: vec![Casting {
+                    person,
+                    kind: CastKind::Lead,
+                }],
+                ..Role::default()
+            });
         }
         for ch in ["1", "2"] {
             let id = p.alloc_id();
-            p.transmitters.push(Transmitter { id, channel: ch.into(), ..Transmitter::default() });
+            p.transmitters.push(Transmitter {
+                id,
+                channel: ch.into(),
+                ..Transmitter::default()
+            });
         }
         for n in ["1", "2"] {
             let id = p.alloc_id();
-            p.scenes.push(Scene { id, number: n.into(), ..Scene::default() });
+            p.scenes.push(Scene {
+                id,
+                number: n.into(),
+                ..Scene::default()
+            });
         }
         p
     }
@@ -749,7 +888,10 @@ mod tests {
     fn off_stage_between_scenes_keeps_the_mic() {
         let p = crate::demo::musical();
         let v = MicView::build(&p);
-        let g = MicGrid { sheet: MicSheet::Plot, view: &v };
+        let g = MicGrid {
+            sheet: MicSheet::Plot,
+            view: &v,
+        };
         // Mara (TX 1) is on in 1.1, off in 1.2, on again in 1.3.
         let mara = p.roles[0].id;
         assert_eq!(g.text(&p, 1, 2), "");
@@ -773,26 +915,67 @@ mod tests {
     fn typing_into_the_plot_sets_exceptions_and_who_is_on() {
         let mut p = show();
         let (el, fi) = (p.roles[0].id, p.roles[1].id);
-        Grid::set(&MicGrid { sheet: MicSheet::Tracks, view: &MicView::build(&p) }, &mut p, 0, 2, "1").unwrap();
-        Grid::set(&MicGrid { sheet: MicSheet::Tracks, view: &MicView::build(&p) }, &mut p, 1, 2, "2").unwrap();
+        Grid::set(
+            &MicGrid {
+                sheet: MicSheet::Tracks,
+                view: &MicView::build(&p),
+            },
+            &mut p,
+            0,
+            2,
+            "1",
+        )
+        .unwrap();
+        Grid::set(
+            &MicGrid {
+                sheet: MicSheet::Tracks,
+                view: &MicView::build(&p),
+            },
+            &mut p,
+            1,
+            2,
+            "2",
+        )
+        .unwrap();
         let v = MicView::build(&p);
-        let g = MicGrid { sheet: MicSheet::Plot, view: &v };
+        let g = MicGrid {
+            sheet: MicSheet::Plot,
+            view: &v,
+        };
         // Mara in scene 1 on her usual TX 1: no exception, she is now on stage.
         g.set(&mut p, 0, 2, "Mara").unwrap();
         assert_eq!(p.scenes[0].roles, vec![el]);
         assert!(p.mic.overrides.is_empty());
         // By performer name, on TX 2 (an exception).
         let v = MicView::build(&p);
-        let g = MicGrid { sheet: MicSheet::Plot, view: &v };
+        let g = MicGrid {
+            sheet: MicSheet::Plot,
+            view: &v,
+        };
         g.set(&mut p, 1, 3, "anna").unwrap();
         assert_eq!(p.mic.tx_in(p.scenes[1].id, el), Some(p.transmitters[1].id));
         assert!(g.set(&mut p, 1, 3, "Nobody").is_err());
         let v = MicView::build(&p);
-        assert_eq!(MicGrid { sheet: MicSheet::Plot, view: &v }.text(&p, 1, 3), "Mara");
+        assert_eq!(
+            MicGrid {
+                sheet: MicSheet::Plot,
+                view: &v
+            }
+            .text(&p, 1, 3),
+            "Mara"
+        );
         // Clearing takes the mic away (she stays on stage, which is a problem).
-        MicGrid { sheet: MicSheet::Plot, view: &v }.set(&mut p, 1, 3, "").unwrap();
+        MicGrid {
+            sheet: MicSheet::Plot,
+            view: &v,
+        }
+        .set(&mut p, 1, 3, "")
+        .unwrap();
         let v = MicView::build(&p);
-        assert!(v.problems.iter().any(|x| matches!(x, Problem::NoMic { role, .. } if *role == el)));
+        assert!(v
+            .problems
+            .iter()
+            .any(|x| matches!(x, Problem::NoMic { role, .. } if *role == el)));
         let _ = fi;
     }
 
@@ -800,8 +983,17 @@ mod tests {
     fn pasting_a_dca_plan() {
         let mut p = show();
         let v = MicView::build(&p);
-        let g = MicGrid { sheet: MicSheet::Dca, view: &v };
-        let (rows, errors) = paste(&g, &mut p, 0, 2, "Leads: Mara, Tobias\tTobias\nMara\n\nextra");
+        let g = MicGrid {
+            sheet: MicSheet::Dca,
+            view: &v,
+        };
+        let (rows, errors) = paste(
+            &g,
+            &mut p,
+            0,
+            2,
+            "Leads: Mara, Tobias\tTobias\nMara\n\nextra",
+        );
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(rows, vec![0, 1], "no rows beyond the scenes");
         assert_eq!(p.mic.dca.len(), 3);
@@ -812,7 +1004,12 @@ mod tests {
     fn capsules_by_label_or_number() {
         let mut p = show();
         let id = p.alloc_id();
-        p.capsules.push(crate::model::Capsule { id, model: "MKE2".into(), color: "beige".into(), ..Default::default() });
+        p.capsules.push(crate::model::Capsule {
+            id,
+            model: "MKE2".into(),
+            color: "beige".into(),
+            ..Default::default()
+        });
         assert_eq!(capsule_label(&p, id), "C1 MKE2 beige");
         assert_eq!(parse_capsule(&p, "c1"), Ok(Some(id)));
         assert_eq!(parse_capsule(&p, "C1 MKE2 beige"), Ok(Some(id)));
@@ -823,7 +1020,10 @@ mod tests {
     fn battery_defaults_to_before_the_show() {
         let mut p = show();
         let v = MicView::build(&p);
-        let g = MicGrid { sheet: MicSheet::Battery, view: &v };
+        let g = MicGrid {
+            sheet: MicSheet::Battery,
+            view: &v,
+        };
         assert_eq!(g.text(&p, 0, 3), "yes");
         g.set(&mut p, 0, 4, "x").unwrap();
         g.set(&mut p, 0, 5, "2").unwrap();

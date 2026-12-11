@@ -5,12 +5,14 @@
 use crate::grid::{col, ColKind, Column, Grid};
 use crate::model::{Id, Project, COLORS};
 use crate::plans::{
-    free_value, run_times, Access, Contact, Cue, FreeCol, FreeKind, FreeRow, IcChannel, IcKind, IcUser, PackRow, Plan,
-    PlanKind,
+    free_value, run_times, Access, Contact, Cue, FreeCol, FreeKind, FreeRow, IcChannel, IcKind,
+    IcUser, PackRow, Plan, PlanKind,
 };
 use crate::sheet::{move_rows, parse_color, parse_flag, remove_rows};
 use crate::stage::{channels, parse_channels, StageItem, Symbol};
-use crate::time::{format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number};
+use crate::time::{
+    format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -89,7 +91,9 @@ fn parse_opt<T>(t: &str, f: impl Fn(&str) -> Option<T>, what: &str) -> Result<Op
     if t.trim().is_empty() {
         Ok(None)
     } else {
-        f(t.trim()).map(Some).ok_or(format!("\"{}\" is not {what}", t.trim()))
+        f(t.trim())
+            .map(Some)
+            .ok_or(format!("\"{}\" is not {what}", t.trim()))
     }
 }
 
@@ -119,14 +123,38 @@ fn parse_access(v: &str) -> Result<Option<Access>, String> {
 macro_rules! rows {
     ($p:expr, $g:expr, |$v:ident| $body:expr, $none:expr) => {
         match ($g.part, kind_mut($p, $g.plan)) {
-            (Part::StageItems, Some(PlanKind::StagePlot(s))) => { let $v = &mut s.items; $body }
-            (Part::Run, Some(PlanKind::RunOfShow(r))) => { let $v = &mut r.rows; $body }
-            (Part::Contacts, Some(PlanKind::Contacts(c))) => { let $v = &mut c.rows; $body }
-            (Part::Pack, Some(PlanKind::Packlist(k))) => { let $v = &mut k.rows; $body }
-            (Part::IcChannels, Some(PlanKind::Intercom(i))) => { let $v = &mut i.channels; $body }
-            (Part::IcPeople, Some(PlanKind::Intercom(i))) => { let $v = &mut i.people; $body }
-            (Part::Rows, Some(PlanKind::Table(t))) => { let $v = &mut t.rows; $body }
-            (Part::Columns, Some(PlanKind::Table(t))) => { let $v = &mut t.columns; $body }
+            (Part::StageItems, Some(PlanKind::StagePlot(s))) => {
+                let $v = &mut s.items;
+                $body
+            }
+            (Part::Run, Some(PlanKind::RunOfShow(r))) => {
+                let $v = &mut r.rows;
+                $body
+            }
+            (Part::Contacts, Some(PlanKind::Contacts(c))) => {
+                let $v = &mut c.rows;
+                $body
+            }
+            (Part::Pack, Some(PlanKind::Packlist(k))) => {
+                let $v = &mut k.rows;
+                $body
+            }
+            (Part::IcChannels, Some(PlanKind::Intercom(i))) => {
+                let $v = &mut i.channels;
+                $body
+            }
+            (Part::IcPeople, Some(PlanKind::Intercom(i))) => {
+                let $v = &mut i.people;
+                $body
+            }
+            (Part::Rows, Some(PlanKind::Table(t))) => {
+                let $v = &mut t.rows;
+                $body
+            }
+            (Part::Columns, Some(PlanKind::Table(t))) => {
+                let $v = &mut t.columns;
+                $body
+            }
             _ => $none,
         }
     };
@@ -196,7 +224,11 @@ impl Grid for PlanGrid {
                     col("Group", Text, 80.0),
                 ];
                 let access = Choice(vec!["".into(), "Talk".into(), "Listen".into()]);
-                v.extend(i.channels.iter().map(|c| col(c.name.clone(), access.clone(), 70.0)));
+                v.extend(
+                    i.channels
+                        .iter()
+                        .map(|c| col(c.name.clone(), access.clone(), 70.0)),
+                );
                 v.push(col("Notes", Text, 180.0));
                 v
             }
@@ -215,10 +247,20 @@ impl Grid for PlanGrid {
                         FreeKind::Number => Number,
                         FreeKind::Duration => Duration,
                         FreeKind::Check => Choice(vec!["".into(), "yes".into()]),
-                        FreeKind::Choice => Choice(std::iter::once(String::new()).chain(c.choices()).collect()),
+                        FreeKind::Choice => {
+                            Choice(std::iter::once(String::new()).chain(c.choices()).collect())
+                        }
                         FreeKind::Color => Color,
                     };
-                    col(if c.name.is_empty() { "(untitled)".to_string() } else { c.name.clone() }, k, if c.width > 20.0 { c.width } else { 120.0 })
+                    col(
+                        if c.name.is_empty() {
+                            "(untitled)".to_string()
+                        } else {
+                            c.name.clone()
+                        },
+                        k,
+                        if c.width > 20.0 { c.width } else { 120.0 },
+                    )
                 })
                 .collect(),
             _ => Vec::new(),
@@ -242,7 +284,9 @@ impl Grid for PlanGrid {
     fn text(&self, p: &Project, row: usize, c: usize) -> String {
         match (self.part, kind(p, self.plan)) {
             (Part::StageItems, Some(PlanKind::StagePlot(s))) => {
-                let Some(it) = s.items.get(row) else { return String::new() };
+                let Some(it) = s.items.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => it.symbol.label().into(),
                     1 => it.label.clone(),
@@ -257,12 +301,19 @@ impl Grid for PlanGrid {
                 }
             }
             (Part::Run, Some(PlanKind::RunOfShow(r))) => {
-                let Some(x) = r.rows.get(row) else { return String::new() };
+                let Some(x) = r.rows.get(row) else {
+                    return String::new();
+                };
                 let times = run_times(r);
                 match c {
                     0 => opt_clock(x.start.or(times.get(row).and_then(|t| t.0))),
                     1 => opt_dur(x.duration),
-                    2 => opt_clock(times.get(row).and_then(|t| t.1).filter(|_| x.duration.is_some())),
+                    2 => opt_clock(
+                        times
+                            .get(row)
+                            .and_then(|t| t.1)
+                            .filter(|_| x.duration.is_some()),
+                    ),
                     3 => x.what.clone(),
                     4 => x.who.clone(),
                     5 => x.location.clone(),
@@ -273,27 +324,48 @@ impl Grid for PlanGrid {
                 }
             }
             (Part::Contacts, Some(PlanKind::Contacts(cs))) => {
-                let Some(x) = cs.rows.get(row) else { return String::new() };
-                [&x.name, &x.function, &x.group, &x.company, &x.phone, &x.email, &x.notes, &x.color]
-                    .get(c)
-                    .map(|s| s.to_string())
-                    .unwrap_or_default()
+                let Some(x) = cs.rows.get(row) else {
+                    return String::new();
+                };
+                [
+                    &x.name,
+                    &x.function,
+                    &x.group,
+                    &x.company,
+                    &x.phone,
+                    &x.email,
+                    &x.notes,
+                    &x.color,
+                ]
+                .get(c)
+                .map(|s| s.to_string())
+                .unwrap_or_default()
             }
             (Part::Pack, Some(PlanKind::Packlist(k))) => {
-                let Some(x) = k.rows.get(row) else { return String::new() };
+                let Some(x) = k.rows.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => x.group.clone(),
                     1 => x.what.clone(),
                     2 => x.count.to_string(),
                     3 => x.case.clone(),
-                    4 => if x.packed { "yes".into() } else { String::new() },
+                    4 => {
+                        if x.packed {
+                            "yes".into()
+                        } else {
+                            String::new()
+                        }
+                    }
                     5 => x.notes.clone(),
                     6 => x.source.clone(),
                     _ => String::new(),
                 }
             }
             (Part::IcChannels, Some(PlanKind::Intercom(i))) => {
-                let Some(x) = i.channels.get(row) else { return String::new() };
+                let Some(x) = i.channels.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => x.name.clone(),
                     1 => x.kind.label().into(),
@@ -304,7 +376,9 @@ impl Grid for PlanGrid {
                 }
             }
             (Part::IcPeople, Some(PlanKind::Intercom(i))) => {
-                let Some(x) = i.people.get(row) else { return String::new() };
+                let Some(x) = i.people.get(row) else {
+                    return String::new();
+                };
                 let n = i.channels.len();
                 match c {
                     0 => x.name.clone(),
@@ -317,16 +391,26 @@ impl Grid for PlanGrid {
                 }
             }
             (Part::Rows, Some(PlanKind::Table(t))) => {
-                let (Some(r), Some(col)) = (t.rows.get(row), t.columns.get(c)) else { return String::new() };
+                let (Some(r), Some(col)) = (t.rows.get(row), t.columns.get(c)) else {
+                    return String::new();
+                };
                 r.get(col.id).to_string()
             }
             (Part::Columns, Some(PlanKind::Table(t))) => {
-                let Some(x) = t.columns.get(row) else { return String::new() };
+                let Some(x) = t.columns.get(row) else {
+                    return String::new();
+                };
                 match c {
                     0 => x.name.clone(),
                     1 => x.kind.label().into(),
                     2 => x.options.clone(),
-                    3 => if x.width > 0.0 { format_number(x.width as f64) } else { String::new() },
+                    3 => {
+                        if x.width > 0.0 {
+                            format_number(x.width as f64)
+                        } else {
+                            String::new()
+                        }
+                    }
                     _ => String::new(),
                 }
             }
@@ -337,7 +421,11 @@ impl Grid for PlanGrid {
     fn set(&self, p: &mut Project, row: usize, c: usize, v: &str) -> Result<(), String> {
         let t = v.trim();
         // Inputs of a stage item are looked up before borrowing the plan.
-        let inputs = if self.part == Part::StageItems && c == 2 { Some(parse_channels(p, t)?) } else { None };
+        let inputs = if self.part == Part::StageItems && c == 2 {
+            Some(parse_channels(p, t)?)
+        } else {
+            None
+        };
         let num = |what: &str| parse_number(t).ok_or(format!("\"{t}\" is not {what}"));
         match (self.part, kind_mut(p, self.plan)) {
             (Part::StageItems, Some(PlanKind::StagePlot(s))) => {
@@ -365,7 +453,9 @@ impl Grid for PlanGrid {
                 let x = r.rows.get_mut(row).ok_or("no such row")?;
                 match c {
                     0 => x.start = parse_opt(t, parse_clock, "a time of day (use 14:00)")?,
-                    1 => x.duration = parse_opt(t, parse_duration, "a length (use h:mm:ss or m:ss)")?,
+                    1 => {
+                        x.duration = parse_opt(t, parse_duration, "a length (use h:mm:ss or m:ss)")?
+                    }
                     2 => return Err("the end is worked out from start and length".into()),
                     3 => x.what = t.into(),
                     4 => x.who = t.into(),
@@ -394,10 +484,21 @@ impl Grid for PlanGrid {
                 let x = k.rows.get_mut(row).ok_or("no such item")?;
                 let counted = !x.source.is_empty();
                 match c {
-                    0..=2 if counted => return Err(format!("counted from the {}: change it there (or add your own row)", x.source.to_lowercase())),
+                    0..=2 if counted => {
+                        return Err(format!(
+                            "counted from the {}: change it there (or add your own row)",
+                            x.source.to_lowercase()
+                        ))
+                    }
                     0 => x.group = t.into(),
                     1 => x.what = t.into(),
-                    2 => x.count = if t.is_empty() { 0 } else { t.parse().map_err(|_| format!("\"{t}\" is not a count"))? },
+                    2 => {
+                        x.count = if t.is_empty() {
+                            0
+                        } else {
+                            t.parse().map_err(|_| format!("\"{t}\" is not a count"))?
+                        }
+                    }
                     3 => x.case = t.into(),
                     4 => x.packed = parse_flag(t)?,
                     5 => x.notes = v.into(),
@@ -408,7 +509,11 @@ impl Grid for PlanGrid {
                 let x = i.channels.get_mut(row).ok_or("no such channel")?;
                 match c {
                     0 => x.name = t.into(),
-                    1 => x.kind = IcKind::parse(t).ok_or(format!("\"{t}\" is not a kind (partyline, wireless, radio, program)"))?,
+                    1 => {
+                        x.kind = IcKind::parse(t).ok_or(format!(
+                            "\"{t}\" is not a kind (partyline, wireless, radio, program)"
+                        ))?
+                    }
                     2 => x.number = t.into(),
                     3 => x.notes = v.into(),
                     4 => x.color = parse_color(t)?,
@@ -432,15 +537,27 @@ impl Grid for PlanGrid {
             (Part::Rows, Some(PlanKind::Table(tb))) => {
                 let col = tb.columns.get(c).cloned().ok_or("no such column")?;
                 let value = free_value(&col, v)?;
-                tb.rows.get_mut(row).ok_or("no such row")?.put(col.id, value);
+                tb.rows
+                    .get_mut(row)
+                    .ok_or("no such row")?
+                    .put(col.id, value);
             }
             (Part::Columns, Some(PlanKind::Table(tb))) => {
                 let x = tb.columns.get_mut(row).ok_or("no such column")?;
                 match c {
                     0 => x.name = t.into(),
-                    1 => x.kind = FreeKind::parse(t).ok_or(format!("\"{t}\" is not a kind of column"))?,
+                    1 => {
+                        x.kind =
+                            FreeKind::parse(t).ok_or(format!("\"{t}\" is not a kind of column"))?
+                    }
                     2 => x.options = t.into(),
-                    3 => x.width = if t.is_empty() { 0.0 } else { num("a width")?.clamp(30.0, 800.0) as f32 },
+                    3 => {
+                        x.width = if t.is_empty() {
+                            0.0
+                        } else {
+                            num("a width")?.clamp(30.0, 800.0) as f32
+                        }
+                    }
                     _ => return Err("no such column".into()),
                 }
                 // Cells that no longer fit the kind are cleared.
@@ -460,11 +577,23 @@ impl Grid for PlanGrid {
 
     fn color(&self, p: &Project, row: usize) -> String {
         let c = match (self.part, kind(p, self.plan)) {
-            (Part::StageItems, Some(PlanKind::StagePlot(s))) => s.items.get(row).map(|x| x.color.clone()),
+            (Part::StageItems, Some(PlanKind::StagePlot(s))) => {
+                s.items.get(row).map(|x| x.color.clone())
+            }
             (Part::Run, Some(PlanKind::RunOfShow(r))) => r.rows.get(row).map(|x| x.color.clone()),
-            (Part::Contacts, Some(PlanKind::Contacts(c))) => c.rows.get(row).map(|x| x.color.clone()),
-            (Part::Pack, Some(PlanKind::Packlist(k))) => k.rows.get(row).map(|x| if x.packed { "green".into() } else { String::new() }),
-            (Part::IcChannels, Some(PlanKind::Intercom(i))) => i.channels.get(row).map(|x| x.color.clone()),
+            (Part::Contacts, Some(PlanKind::Contacts(c))) => {
+                c.rows.get(row).map(|x| x.color.clone())
+            }
+            (Part::Pack, Some(PlanKind::Packlist(k))) => k.rows.get(row).map(|x| {
+                if x.packed {
+                    "green".into()
+                } else {
+                    String::new()
+                }
+            }),
+            (Part::IcChannels, Some(PlanKind::Intercom(i))) => {
+                i.channels.get(row).map(|x| x.color.clone())
+            }
             (Part::Rows, Some(PlanKind::Table(t))) => t
                 .columns
                 .iter()
@@ -472,7 +601,8 @@ impl Grid for PlanGrid {
                 .and_then(|c| t.rows.get(row).map(|r| r.get(c.id).to_string())),
             _ => None,
         };
-        c.filter(|c| COLORS.contains(&c.as_str())).unwrap_or_default()
+        c.filter(|c| COLORS.contains(&c.as_str()))
+            .unwrap_or_default()
     }
 
     fn editable_rows(&self) -> bool {
@@ -489,42 +619,88 @@ impl Grid for PlanGrid {
         match (self.part, kind_mut(p, self.plan)) {
             (Part::StageItems, Some(PlanKind::StagePlot(s))) => {
                 let at = at.min(s.items.len());
-                s.items.insert(at, StageItem::new(id, Symbol::MicStand, centre.0, centre.1));
+                s.items
+                    .insert(at, StageItem::new(id, Symbol::MicStand, centre.0, centre.1));
                 at
             }
             (Part::Run, Some(PlanKind::RunOfShow(r))) => {
                 let at = at.min(r.rows.len());
-                r.rows.insert(at, Cue { id, ..Cue::default() });
+                r.rows.insert(
+                    at,
+                    Cue {
+                        id,
+                        ..Cue::default()
+                    },
+                );
                 at
             }
             (Part::Contacts, Some(PlanKind::Contacts(c))) => {
                 let at = at.min(c.rows.len());
-                c.rows.insert(at, Contact { id, ..Contact::default() });
+                c.rows.insert(
+                    at,
+                    Contact {
+                        id,
+                        ..Contact::default()
+                    },
+                );
                 at
             }
             (Part::Pack, Some(PlanKind::Packlist(k))) => {
                 let at = at.min(k.rows.len());
-                k.rows.insert(at, PackRow { id, count: 1, ..PackRow::default() });
+                k.rows.insert(
+                    at,
+                    PackRow {
+                        id,
+                        count: 1,
+                        ..PackRow::default()
+                    },
+                );
                 at
             }
             (Part::IcChannels, Some(PlanKind::Intercom(i))) => {
                 let at = at.min(i.channels.len());
-                i.channels.insert(at, IcChannel { id, ..IcChannel::default() });
+                i.channels.insert(
+                    at,
+                    IcChannel {
+                        id,
+                        ..IcChannel::default()
+                    },
+                );
                 at
             }
             (Part::IcPeople, Some(PlanKind::Intercom(i))) => {
                 let at = at.min(i.people.len());
-                i.people.insert(at, IcUser { id, ..IcUser::default() });
+                i.people.insert(
+                    at,
+                    IcUser {
+                        id,
+                        ..IcUser::default()
+                    },
+                );
                 at
             }
             (Part::Rows, Some(PlanKind::Table(t))) => {
                 let at = at.min(t.rows.len());
-                t.rows.insert(at, FreeRow { id, ..FreeRow::default() });
+                t.rows.insert(
+                    at,
+                    FreeRow {
+                        id,
+                        ..FreeRow::default()
+                    },
+                );
                 at
             }
             (Part::Columns, Some(PlanKind::Table(t))) => {
                 let at = at.min(t.columns.len());
-                t.columns.insert(at, FreeCol { id, name: format!("Column {}", t.columns.len() + 1), width: 140.0, ..FreeCol::default() });
+                t.columns.insert(
+                    at,
+                    FreeCol {
+                        id,
+                        name: format!("Column {}", t.columns.len() + 1),
+                        width: 140.0,
+                        ..FreeCol::default()
+                    },
+                );
                 at
             }
             _ => at,
@@ -556,12 +732,30 @@ mod tests {
     fn a_free_table_with_its_own_columns() {
         let mut p = Project::default();
         let id = p.add_plan(PlanType::Table);
-        let cols = PlanGrid { plan: id, part: Part::Columns };
-        let rows = PlanGrid { plan: id, part: Part::Rows };
-        let (_, e) = paste(&cols, &mut p, 2, 0, "Due\tTime\nDone\tcheck\nState\tChoice\tOpen, Closed");
+        let cols = PlanGrid {
+            plan: id,
+            part: Part::Columns,
+        };
+        let rows = PlanGrid {
+            plan: id,
+            part: Part::Rows,
+        };
+        let (_, e) = paste(
+            &cols,
+            &mut p,
+            2,
+            0,
+            "Due\tTime\nDone\tcheck\nState\tChoice\tOpen, Closed",
+        );
         assert!(e.is_empty(), "{e:?}");
         assert_eq!(rows.columns(&p).len(), 5);
-        let (_, e) = paste(&rows, &mut p, 0, 0, "Stage\tnotes\t1830\tx\topen\nBar\t\t25:00\t\tmaybe");
+        let (_, e) = paste(
+            &rows,
+            &mut p,
+            0,
+            0,
+            "Stage\tnotes\t1830\tx\topen\nBar\t\t25:00\t\tmaybe",
+        );
         assert_eq!(e.len(), 2, "{e:?}");
         assert_eq!(rows.text(&p, 0, 2), "18:30");
         assert_eq!(rows.text(&p, 0, 3), "yes");
@@ -578,10 +772,28 @@ mod tests {
     fn intercom_matrix() {
         let mut p = Project::default();
         let id = p.add_plan(PlanType::Intercom);
-        let ch = PlanGrid { plan: id, part: Part::IcChannels };
-        let people = PlanGrid { plan: id, part: Part::IcPeople };
-        paste(&ch, &mut p, 0, 0, "A Stage\tpartyline\t1\nB Light\twireless\t2");
-        let (_, e) = paste(&people, &mut p, 0, 0, "Stage manager\tSM desk\tPanel\tStage\tT\tT\nLX op\tFOH\tBeltpack\tLight\tL\tTalk");
+        let ch = PlanGrid {
+            plan: id,
+            part: Part::IcChannels,
+        };
+        let people = PlanGrid {
+            plan: id,
+            part: Part::IcPeople,
+        };
+        paste(
+            &ch,
+            &mut p,
+            0,
+            0,
+            "A Stage\tpartyline\t1\nB Light\twireless\t2",
+        );
+        let (_, e) = paste(
+            &people,
+            &mut p,
+            0,
+            0,
+            "Stage manager\tSM desk\tPanel\tStage\tT\tT\nLX op\tFOH\tBeltpack\tLight\tL\tTalk",
+        );
         assert!(e.is_empty(), "{e:?}");
         assert_eq!(people.text(&p, 1, 4), "Listen");
         assert_eq!(people.columns(&p)[5].title, "B Light");
@@ -594,14 +806,26 @@ mod tests {
     fn run_of_show_and_stage_items() {
         let mut p = crate::demo::band();
         let run = p.add_plan(PlanType::RunOfShow);
-        let g = PlanGrid { plan: run, part: Part::Run };
-        paste(&g, &mut p, 0, 0, "14:00\t2:00:00\t\tGet-in\nx\t45:00\t\tSoundcheck");
+        let g = PlanGrid {
+            plan: run,
+            part: Part::Run,
+        };
+        paste(
+            &g,
+            &mut p,
+            0,
+            0,
+            "14:00\t2:00:00\t\tGet-in\nx\t45:00\t\tSoundcheck",
+        );
         assert_eq!(g.len(&p), 2);
         g.set(&mut p, 1, 0, "").unwrap();
         assert_eq!(g.text(&p, 1, 0), "16:00", "follows the row above");
         assert_eq!(g.text(&p, 1, 2), "16:45");
         let sp = p.add_plan(PlanType::StagePlot);
-        let s = PlanGrid { plan: sp, part: Part::StageItems };
+        let s = PlanGrid {
+            plan: sp,
+            part: Part::StageItems,
+        };
         s.insert(&mut p, 0);
         s.set(&mut p, 0, 2, "22").unwrap();
         assert_eq!(s.text(&p, 0, 2), "22");
@@ -620,7 +844,10 @@ mod tests {
         let mut p = crate::demo::band();
         let id = p.add_plan(PlanType::Packlist);
         crate::plans::refresh_packlist(&mut p, id);
-        let g = PlanGrid { plan: id, part: Part::Pack };
+        let g = PlanGrid {
+            plan: id,
+            part: Part::Pack,
+        };
         assert!(g.set(&mut p, 0, 2, "5").is_err());
         g.set(&mut p, 0, 4, "yes").unwrap();
         assert_eq!(g.color(&p, 0), "green");

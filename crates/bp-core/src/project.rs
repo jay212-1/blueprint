@@ -58,6 +58,7 @@ pub fn parse(text: &str) -> Result<Project, FileError> {
     let mut p: Project =
         serde_json::from_value(doc).map_err(|e| FileError::Parse(e.to_string()))?;
     repair_ids(&mut p);
+    p.mic.dca_count = p.mic.dca_count.clamp(1, crate::mic::MAX_DCAS);
     Ok(p)
 }
 
@@ -75,7 +76,11 @@ fn repair_ids(p: &mut Project) {
         .chain(p.mic.variants.iter().map(|x| x.id))
         .chain(p.songs.iter().map(|x| x.id))
         .chain(p.setlists.iter().map(|x| x.id))
-        .chain(p.setlists.iter().flat_map(|s| s.entries.iter().map(|x| x.id)))
+        .chain(
+            p.setlists
+                .iter()
+                .flat_map(|s| s.entries.iter().map(|x| x.id)),
+        )
         .chain(p.patch.devices.iter().map(|x| x.id))
         .chain(p.patch.links.iter().map(|x| x.id))
         .chain(p.patch.inputs.iter().map(|x| x.id))

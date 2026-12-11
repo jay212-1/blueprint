@@ -68,7 +68,11 @@ pub fn parse_clock(text: &str) -> Option<f64> {
     for p in &parts {
         v.push(p.trim().parse::<u32>().ok()?);
     }
-    let (h, m, s) = (v[0], v.get(1).copied().unwrap_or(0), v.get(2).copied().unwrap_or(0));
+    let (h, m, s) = (
+        v[0],
+        v.get(1).copied().unwrap_or(0),
+        v.get(2).copied().unwrap_or(0),
+    );
     (h < 24 && m < 60 && s < 60).then_some(f64::from(h * 3600 + m * 60 + s))
 }
 

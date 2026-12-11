@@ -108,8 +108,18 @@ impl PlanKind {
             PlanKind::RunOfShow(r) => r.rows.iter().map(|x| x.id).collect(),
             PlanKind::Contacts(c) => c.rows.iter().map(|x| x.id).collect(),
             PlanKind::Packlist(k) => k.rows.iter().map(|x| x.id).collect(),
-            PlanKind::Intercom(i) => i.channels.iter().map(|x| x.id).chain(i.people.iter().map(|x| x.id)).collect(),
-            PlanKind::Table(t) => t.columns.iter().map(|x| x.id).chain(t.rows.iter().map(|x| x.id)).collect(),
+            PlanKind::Intercom(i) => i
+                .channels
+                .iter()
+                .map(|x| x.id)
+                .chain(i.people.iter().map(|x| x.id))
+                .collect(),
+            PlanKind::Table(t) => t
+                .columns
+                .iter()
+                .map(|x| x.id)
+                .chain(t.rows.iter().map(|x| x.id))
+                .collect(),
         }
     }
 }
@@ -132,8 +142,16 @@ impl Project {
 
     pub fn add_plan(&mut self, t: PlanType) -> Id {
         let id = self.alloc_id();
-        let n = self.plans.iter().filter(|p| p.kind.plan_type() == t).count();
-        let name = if n == 0 { t.label().to_string() } else { format!("{} {}", t.label(), n + 1) };
+        let n = self
+            .plans
+            .iter()
+            .filter(|p| p.kind.plan_type() == t)
+            .count();
+        let name = if n == 0 {
+            t.label().to_string()
+        } else {
+            format!("{} {}", t.label(), n + 1)
+        };
         let mut kind = t.new_kind();
         // The starter columns of a free table need ids.
         if let PlanKind::Table(ft) = &mut kind {
@@ -141,7 +159,12 @@ impl Project {
                 c.id = self.alloc_id();
             }
         }
-        self.plans.push(Plan { id, name, notes: String::new(), kind });
+        self.plans.push(Plan {
+            id,
+            name,
+            notes: String::new(),
+            kind,
+        });
         id
     }
 
@@ -184,7 +207,11 @@ impl Project {
                 }
             }
         }
-        let at = self.plans.iter().position(|x| x.id == id).map_or(self.plans.len(), |i| i + 1);
+        let at = self
+            .plans
+            .iter()
+            .position(|x| x.id == id)
+            .map_or(self.plans.len(), |i| i + 1);
         let new = plan.id;
         self.plans.insert(at, plan);
         Some(new)
@@ -270,14 +297,36 @@ pub fn add_cast(p: &mut Project, plan: Id) -> usize {
     for _ in 0..cast.len() {
         ids.push(p.alloc_id());
     }
-    let Some(Plan { kind: PlanKind::Contacts(c), .. }) = p.plan_mut(plan) else { return 0 };
+    let Some(Plan {
+        kind: PlanKind::Contacts(c),
+        ..
+    }) = p.plan_mut(plan)
+    else {
+        return 0;
+    };
     let mut n = 0;
     for ((name, contact, notes), id) in cast.into_iter().zip(ids) {
-        if name.trim().is_empty() || c.rows.iter().any(|r| r.name.trim().eq_ignore_ascii_case(name.trim())) {
+        if name.trim().is_empty()
+            || c.rows
+                .iter()
+                .any(|r| r.name.trim().eq_ignore_ascii_case(name.trim()))
+        {
             continue;
         }
-        let (email, phone) = if contact.contains('@') { (contact, String::new()) } else { (String::new(), contact) };
-        c.rows.push(Contact { id, name, function: notes, group: "Cast".into(), phone, email, ..Contact::default() });
+        let (email, phone) = if contact.contains('@') {
+            (contact, String::new())
+        } else {
+            (String::new(), contact)
+        };
+        c.rows.push(Contact {
+            id,
+            name,
+            function: notes,
+            group: "Cast".into(),
+            phone,
+            email,
+            ..Contact::default()
+        });
         n += 1;
     }
     n
@@ -320,7 +369,11 @@ pub fn counted_items(p: &Project) -> Vec<(&'static str, String, String, u32, Str
         if t.status == TxStatus::Defect {
             continue;
         }
-        let model = if t.model.trim().is_empty() { "Transmitter".to_string() } else { t.model.trim().to_string() };
+        let model = if t.model.trim().is_empty() {
+            "Transmitter".to_string()
+        } else {
+            t.model.trim().to_string()
+        };
         let e = tx.entry(model).or_default();
         if t.status == TxStatus::Spare {
             e.1 += 1;
@@ -332,19 +385,33 @@ pub fn counted_items(p: &Project) -> Vec<(&'static str, String, String, u32, Str
         }
     }
     for (model, (active, spare)) in tx {
-        let notes = if spare > 0 { format!("{active} in use, {spare} spare") } else { String::new() };
+        let notes = if spare > 0 {
+            format!("{active} in use, {spare} spare")
+        } else {
+            String::new()
+        };
         out.push(("Mic plan", "Wireless".into(), model, active + spare, notes));
     }
     let mut caps: BTreeMap<String, u32> = BTreeMap::new();
     for c in &p.capsules {
-        let what = if c.model.trim().is_empty() { "Capsule".to_string() } else { c.model.trim().to_string() };
+        let what = if c.model.trim().is_empty() {
+            "Capsule".to_string()
+        } else {
+            c.model.trim().to_string()
+        };
         *caps.entry(what).or_default() += 1;
     }
     for (what, n) in caps {
         out.push(("Mic plan", "Capsules".into(), what, n, String::new()));
     }
     for (what, n) in batteries {
-        out.push(("Mic plan", "Batteries".into(), what, n, "One per transmitter and show: add the interval changes".into()));
+        out.push((
+            "Mic plan",
+            "Batteries".into(),
+            what,
+            n,
+            "One per transmitter and show: add the interval changes".into(),
+        ));
     }
     out
 }
@@ -355,15 +422,26 @@ pub fn counted_items(p: &Project) -> Vec<(&'static str, String, String, u32, Str
 pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
     let items = counted_items(p);
     let ids: Vec<Id> = (0..items.len()).map(|_| p.alloc_id()).collect();
-    let Some(Plan { kind: PlanKind::Packlist(k), .. }) = p.plan_mut(plan) else { return (0, 0, 0) };
+    let Some(Plan {
+        kind: PlanKind::Packlist(k),
+        ..
+    }) = p.plan_mut(plan)
+    else {
+        return (0, 0, 0);
+    };
     let (mut added, mut changed) = (0, 0);
     let key = |s: &str, g: &str, w: &str| (s.to_string(), g.to_lowercase(), w.to_lowercase());
     let wanted: Vec<_> = items.iter().map(|(s, g, w, _, _)| key(s, g, w)).collect();
     let before = k.rows.len();
-    k.rows.retain(|r| r.source.is_empty() || wanted.contains(&key(&r.source, &r.group, &r.what)));
+    k.rows
+        .retain(|r| r.source.is_empty() || wanted.contains(&key(&r.source, &r.group, &r.what)));
     let removed = before - k.rows.len();
     for ((source, group, what, count, notes), id) in items.into_iter().zip(ids) {
-        match k.rows.iter_mut().find(|r| key(&r.source, &r.group, &r.what) == key(source, &group, &what)) {
+        match k
+            .rows
+            .iter_mut()
+            .find(|r| key(&r.source, &r.group, &r.what) == key(source, &group, &what))
+        {
             Some(r) => {
                 if r.count != count || r.notes != notes {
                     r.count = count;
@@ -372,7 +450,15 @@ pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
                 }
             }
             None => {
-                k.rows.push(PackRow { id, group, what, count, notes, source: source.into(), ..PackRow::default() });
+                k.rows.push(PackRow {
+                    id,
+                    group,
+                    what,
+                    count,
+                    notes,
+                    source: source.into(),
+                    ..PackRow::default()
+                });
                 added += 1;
             }
         }
@@ -393,7 +479,12 @@ pub enum IcKind {
 }
 
 impl IcKind {
-    pub const ALL: [IcKind; 4] = [IcKind::Partyline, IcKind::Wireless, IcKind::Radio, IcKind::Program];
+    pub const ALL: [IcKind; 4] = [
+        IcKind::Partyline,
+        IcKind::Wireless,
+        IcKind::Radio,
+        IcKind::Program,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -459,13 +550,19 @@ pub struct IcUser {
 
 impl IcUser {
     pub fn on(&self, ch: Id) -> Option<Access> {
-        self.access.iter().find(|a| a.channel == ch).map(|a| a.access)
+        self.access
+            .iter()
+            .find(|a| a.channel == ch)
+            .map(|a| a.access)
     }
 
     pub fn set(&mut self, ch: Id, a: Option<Access>) {
         self.access.retain(|x| x.channel != ch);
         if let Some(access) = a {
-            self.access.push(IcAccess { channel: ch, access });
+            self.access.push(IcAccess {
+                channel: ch,
+                access,
+            });
         }
     }
 }
@@ -556,7 +653,11 @@ pub struct FreeCol {
 
 impl FreeCol {
     pub fn choices(&self) -> Vec<String> {
-        self.options.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+        self.options
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
     }
 }
 
@@ -576,7 +677,11 @@ pub struct FreeRow {
 
 impl FreeRow {
     pub fn get(&self, col: Id) -> &str {
-        self.cells.iter().find(|c| c.col == col).map(|c| c.value.as_str()).unwrap_or("")
+        self.cells
+            .iter()
+            .find(|c| c.col == col)
+            .map(|c| c.value.as_str())
+            .unwrap_or("")
     }
 
     pub fn put(&mut self, col: Id, value: String) {
@@ -599,8 +704,16 @@ impl FreeTable {
     fn starter() -> FreeTable {
         FreeTable {
             columns: vec![
-                FreeCol { name: "Item".into(), width: 200.0, ..FreeCol::default() },
-                FreeCol { name: "Notes".into(), width: 260.0, ..FreeCol::default() },
+                FreeCol {
+                    name: "Item".into(),
+                    width: 200.0,
+                    ..FreeCol::default()
+                },
+                FreeCol {
+                    name: "Notes".into(),
+                    width: 260.0,
+                    ..FreeCol::default()
+                },
             ],
             rows: Vec::new(),
         }
@@ -616,16 +729,24 @@ impl FreeTable {
 
 /// A value typed into a free table cell, checked and written the usual way.
 pub fn free_value(col: &FreeCol, v: &str) -> Result<String, String> {
-    use crate::time::{format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number};
+    use crate::time::{
+        format_clock, format_duration, format_number, parse_clock, parse_duration, parse_number,
+    };
     let t = v.trim();
     if t.is_empty() {
         return Ok(String::new());
     }
     Ok(match col.kind {
         FreeKind::Text => v.to_string(),
-        FreeKind::Number => format_number(parse_number(t).ok_or(format!("\"{t}\" is not a number"))?),
-        FreeKind::Time => format_clock(parse_clock(t).ok_or(format!("\"{t}\" is not a time of day (use 20:00)"))?),
-        FreeKind::Duration => format_duration(parse_duration(t).ok_or(format!("\"{t}\" is not a length (use m:ss)"))?),
+        FreeKind::Number => {
+            format_number(parse_number(t).ok_or(format!("\"{t}\" is not a number"))?)
+        }
+        FreeKind::Time => {
+            format_clock(parse_clock(t).ok_or(format!("\"{t}\" is not a time of day (use 20:00)"))?)
+        }
+        FreeKind::Duration => {
+            format_duration(parse_duration(t).ok_or(format!("\"{t}\" is not a length (use m:ss)"))?)
+        }
         FreeKind::Check => {
             if crate::sheet::parse_flag(t)? {
                 "yes".into()
@@ -669,10 +790,23 @@ mod tests {
     fn run_of_show_times_follow_on() {
         let r = RunOfShow {
             rows: vec![
-                Cue { start: parse_clock("14:00"), duration: Some(3600.0), ..Cue::default() },
-                Cue { duration: Some(1800.0), ..Cue::default() },
-                Cue { start: parse_clock("16:00"), ..Cue::default() },
-                Cue { duration: Some(600.0), ..Cue::default() },
+                Cue {
+                    start: parse_clock("14:00"),
+                    duration: Some(3600.0),
+                    ..Cue::default()
+                },
+                Cue {
+                    duration: Some(1800.0),
+                    ..Cue::default()
+                },
+                Cue {
+                    start: parse_clock("16:00"),
+                    ..Cue::default()
+                },
+                Cue {
+                    duration: Some(600.0),
+                    ..Cue::default()
+                },
             ],
             ..RunOfShow::default()
         };
@@ -680,7 +814,13 @@ mod tests {
         assert_eq!(t[1], (parse_clock("15:00"), parse_clock("15:30")));
         assert_eq!(t[2], (parse_clock("16:00"), parse_clock("16:00")));
         assert_eq!(t[3].1, parse_clock("16:10"));
-        assert_eq!(run_times(&RunOfShow { rows: vec![Cue::default()], ..RunOfShow::default() })[0], (None, None));
+        assert_eq!(
+            run_times(&RunOfShow {
+                rows: vec![Cue::default()],
+                ..RunOfShow::default()
+            })[0],
+            (None, None)
+        );
     }
 
     #[test]
@@ -689,8 +829,19 @@ mod tests {
         let id = p.add_plan(PlanType::Packlist);
         let (added, _, _) = refresh_packlist(&mut p, id);
         assert!(added > 5);
-        let Some(Plan { kind: PlanKind::Packlist(k), .. }) = p.plan_mut(id) else { panic!() };
-        k.rows.push(PackRow { id: 999_999, what: "Gaffa tape".into(), count: 4, ..PackRow::default() });
+        let Some(Plan {
+            kind: PlanKind::Packlist(k),
+            ..
+        }) = p.plan_mut(id)
+        else {
+            panic!()
+        };
+        k.rows.push(PackRow {
+            id: 999_999,
+            what: "Gaffa tape".into(),
+            count: 4,
+            ..PackRow::default()
+        });
         let xlr = k.rows.iter_mut().find(|r| r.what == "XLR").unwrap();
         xlr.packed = true;
         let before = xlr.count;
@@ -700,7 +851,13 @@ mod tests {
         p.patch.inputs.push(extra);
         let (_, changed, _) = refresh_packlist(&mut p, id);
         assert!(changed >= 1);
-        let Some(Plan { kind: PlanKind::Packlist(k), .. }) = p.plan(id) else { panic!() };
+        let Some(Plan {
+            kind: PlanKind::Packlist(k),
+            ..
+        }) = p.plan(id)
+        else {
+            panic!()
+        };
         let xlr = k.rows.iter().find(|r| r.what == "XLR").unwrap();
         assert_eq!(xlr.count, before + 1);
         assert!(xlr.packed);
@@ -719,7 +876,11 @@ mod tests {
 
     #[test]
     fn free_values_are_checked() {
-        let mut col = FreeCol { kind: FreeKind::Choice, options: "Red, Green".into(), ..FreeCol::default() };
+        let mut col = FreeCol {
+            kind: FreeKind::Choice,
+            options: "Red, Green".into(),
+            ..FreeCol::default()
+        };
         assert_eq!(free_value(&col, "green").unwrap(), "Green");
         assert!(free_value(&col, "blue").is_err());
         col.kind = FreeKind::Time;
@@ -736,14 +897,32 @@ mod tests {
         let id = p.add_plan(PlanType::Intercom);
         let ch = p.alloc_id();
         let u = p.alloc_id();
-        if let Some(Plan { kind: PlanKind::Intercom(i), .. }) = p.plan_mut(id) {
-            i.channels.push(IcChannel { id: ch, name: "A".into(), ..IcChannel::default() });
-            let mut user = IcUser { id: u, name: "SM".into(), ..IcUser::default() };
+        if let Some(Plan {
+            kind: PlanKind::Intercom(i),
+            ..
+        }) = p.plan_mut(id)
+        {
+            i.channels.push(IcChannel {
+                id: ch,
+                name: "A".into(),
+                ..IcChannel::default()
+            });
+            let mut user = IcUser {
+                id: u,
+                name: "SM".into(),
+                ..IcUser::default()
+            };
             user.set(ch, Some(Access::Talk));
             i.people.push(user);
         }
         let copy = p.duplicate_plan(id).unwrap();
-        let Some(Plan { kind: PlanKind::Intercom(i), .. }) = p.plan(copy) else { panic!() };
+        let Some(Plan {
+            kind: PlanKind::Intercom(i),
+            ..
+        }) = p.plan(copy)
+        else {
+            panic!()
+        };
         assert_ne!(i.channels[0].id, ch);
         assert_eq!(i.people[0].on(i.channels[0].id), Some(Access::Talk));
         let text = crate::project::to_string(&p).unwrap();

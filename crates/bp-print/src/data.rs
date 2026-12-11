@@ -1,8 +1,8 @@
 //! The plans as data for the templates (one JSON object per print).
 
 use crate::{Doc, Options};
-use bp_core::mic::{wear_color, 
-    cell_key, dca_channels, performer, tx_label, wears_text, MicView, Problem,
+use bp_core::mic::{
+    cell_key, dca_channels, performer, tx_label, wear_color, wears_text, MicView, Problem,
 };
 use bp_core::mic_grid::capsule_label;
 use bp_core::model::{Id, Project, TxStatus};
@@ -19,11 +19,16 @@ impl Data {
 }
 
 fn scene_no(p: &Project, i: usize) -> String {
-    p.scenes.get(i).map(|s| s.number.clone()).unwrap_or_default()
+    p.scenes
+        .get(i)
+        .map(|s| s.number.clone())
+        .unwrap_or_default()
 }
 
 fn person(p: &Project, id: Option<Id>) -> String {
-    id.and_then(|i| p.person(i)).map(|x| x.name.clone()).unwrap_or_default()
+    id.and_then(|i| p.person(i))
+        .map(|x| x.name.clone())
+        .unwrap_or_default()
 }
 
 fn role(p: &Project, id: Id) -> String {
@@ -114,8 +119,16 @@ fn mic_plot(p: &Project, view: &MicView, opts: &Options, d: &mut Value) -> Value
     // As many blocks as needed, the transmitters spread evenly over them.
     let max = plot_columns(opts);
     let n = view.txs.len();
-    let per = if n == 0 { 1 } else { n.div_ceil(n.div_ceil(max)) };
-    let chunks: Vec<&[Id]> = if view.txs.is_empty() { vec![&[][..]] } else { view.txs.chunks(per).collect() };
+    let per = if n == 0 {
+        1
+    } else {
+        n.div_ceil(n.div_ceil(max))
+    };
+    let chunks: Vec<&[Id]> = if view.txs.is_empty() {
+        vec![&[][..]]
+    } else {
+        view.txs.chunks(per).collect()
+    };
     let mut start = 0;
     let blocks: Vec<Value> = chunks
         .iter()
@@ -263,7 +276,11 @@ fn scene_ranges(p: &Project, scenes: &[usize]) -> String {
             j += 1;
         }
         if j > i {
-            parts.push(format!("{}–{}", scene_no(p, scenes[i]), scene_no(p, scenes[j])));
+            parts.push(format!(
+                "{}–{}",
+                scene_no(p, scenes[i]),
+                scene_no(p, scenes[j])
+            ));
         } else {
             parts.push(scene_no(p, scenes[i]));
         }
@@ -287,9 +304,16 @@ fn swap_list(p: &Project, view: &MicView) -> Value {
         .map(|s| {
             let who = |w: &bp_core::mic::Wear| {
                 let n = person(p, w.person);
-                if n.is_empty() { role(p, w.role) } else { format!("{n} ({})", role(p, w.role)) }
+                if n.is_empty() {
+                    role(p, w.role)
+                } else {
+                    format!("{n} ({})", role(p, w.role))
+                }
             };
-            let note = p.scenes.get(s.before).and_then(|sc| p.mic.swap_note(s.tx, sc.id));
+            let note = p
+                .scenes
+                .get(s.before)
+                .and_then(|sc| p.mic.swap_note(s.tx, sc.id));
             let short = s.window.is_some_and(|w| w < p.mic.min_swap);
             row(
                 vec![
@@ -321,8 +345,13 @@ fn frequencies(p: &Project, view: &MicView) -> Value {
     let sections: Vec<Value> = bands
         .iter()
         .map(|band| {
-            let mut txs: Vec<&bp_core::model::Transmitter> = p.transmitters.iter().filter(|t| &t.band == band).collect();
-            txs.sort_by(|a, b| a.frequency.unwrap_or(f64::MAX).total_cmp(&b.frequency.unwrap_or(f64::MAX)));
+            let mut txs: Vec<&bp_core::model::Transmitter> =
+                p.transmitters.iter().filter(|t| &t.band == band).collect();
+            txs.sort_by(|a, b| {
+                a.frequency
+                    .unwrap_or(f64::MAX)
+                    .total_cmp(&b.frequency.unwrap_or(f64::MAX))
+            });
             let rows = txs
                 .iter()
                 .map(|t| {
@@ -331,7 +360,9 @@ fn frequencies(p: &Project, view: &MicView) -> Value {
                         .iter()
                         .filter(|x| match x {
                             Problem::DuplicateFrequency { a, b, .. } => *a == t.id || *b == t.id,
-                            Problem::Intermod { a, b, victim, .. } => *a == t.id || *b == t.id || *victim == t.id,
+                            Problem::Intermod { a, b, victim, .. } => {
+                                *a == t.id || *b == t.id || *victim == t.id
+                            }
                             _ => false,
                         })
                         .map(|x| x.message(p))
@@ -433,7 +464,13 @@ fn setlist(p: &Project, id: Id, opts: &Options) -> Value {
     let empty = Setlist::default();
     let s = p.setlist(id).unwrap_or(&empty);
     let t = timing(p, s);
-    let pick = |a: &str, b: &str| if a.trim().is_empty() { b.to_string() } else { a.to_string() };
+    let pick = |a: &str, b: &str| {
+        if a.trim().is_empty() {
+            b.to_string()
+        } else {
+            a.to_string()
+        }
+    };
     let entries: Vec<Value> = s
         .entries
         .iter()
@@ -467,7 +504,11 @@ fn setlist(p: &Project, id: Id, opts: &Options) -> Value {
         })
         .collect();
     // FOH columns: the fixed ones and those with something in them.
-    let has = |k: &str| entries.iter().any(|e| e[k].as_str().is_some_and(|v| !v.is_empty()) && e["kind"] == "song");
+    let has = |k: &str| {
+        entries
+            .iter()
+            .any(|e| e[k].as_str().is_some_and(|v| !v.is_empty()) && e["kind"] == "song")
+    };
     // `wide`: share of the free width (0 = as wide as the text).
     let mut columns = vec![json!({"key": "no", "title": "#", "wide": 0, "mono": true})];
     if s.start.is_some() {
@@ -552,7 +593,11 @@ fn input_list(p: &Project) -> Value {
     let pa = &p.patch;
     let desks = pa.desks();
     let (warn, msgs) = patch_warnings(p);
-    let mut head: Vec<String> = ["Ch", "Name", "Source", "Mic / DI", "Stand", "48V", "Stagebox", "Line"].map(String::from).to_vec();
+    let mut head: Vec<String> = [
+        "Ch", "Name", "Source", "Mic / DI", "Stand", "48V", "Stagebox", "Line",
+    ]
+    .map(String::from)
+    .to_vec();
     head.extend(desks.iter().map(|d| device_label(p, Some(*d))));
     head.push("Notes".into());
     let rows: Vec<Value> = pa
@@ -567,7 +612,11 @@ fn input_list(p: &Project) -> Value {
                 i.source.clone(),
                 i.mic.clone(),
                 i.stand.label().to_string(),
-                if i.phantom { "48V".into() } else { String::new() },
+                if i.phantom {
+                    "48V".into()
+                } else {
+                    String::new()
+                },
                 match (device_label(p, i.stagebox), i.port) {
                     (d, Some(port)) if !d.is_empty() => format!("{d} / {port}"),
                     (d, _) => d,
@@ -583,7 +632,16 @@ fn input_list(p: &Project) -> Value {
             colored(cells, warn.contains(&(false, row)), &i.color)
         })
         .collect();
-    let mut widths = vec![json!(0), json!(1.3), json!(1.4), json!(1), json!(0), json!(0), json!(0), json!(0)];
+    let mut widths = vec![
+        json!(0),
+        json!(1.3),
+        json!(1.4),
+        json!(1),
+        json!(0),
+        json!(0),
+        json!(0),
+        json!(0),
+    ];
     widths.extend(desks.iter().map(|_| json!(0)));
     widths.push(json!(1.6));
     json!({ "head": head, "widths": widths, "sections": [section("", rows)], "legend": legend_of(&msgs) })
@@ -594,9 +652,17 @@ fn stagebox_plan(p: &Project) -> Value {
     let pa = &p.patch;
     let mut sections = Vec::new();
     for d in pa.devices.iter().filter(|d| !d.kind.is_desk()) {
-        let mut ins: Vec<&bp_core::patch::Input> = pa.inputs.iter().filter(|i| i.stagebox == Some(d.id)).collect();
+        let mut ins: Vec<&bp_core::patch::Input> = pa
+            .inputs
+            .iter()
+            .filter(|i| i.stagebox == Some(d.id))
+            .collect();
         ins.sort_by_key(|i| i.port.unwrap_or(u32::MAX));
-        let mut outs: Vec<&bp_core::patch::Output> = pa.outputs.iter().filter(|o| o.device == Some(d.id)).collect();
+        let mut outs: Vec<&bp_core::patch::Output> = pa
+            .outputs
+            .iter()
+            .filter(|o| o.device == Some(d.id))
+            .collect();
         outs.sort_by_key(|o| o.port.unwrap_or(u32::MAX));
         if ins.is_empty() && outs.is_empty() {
             continue;
@@ -604,20 +670,61 @@ fn stagebox_plan(p: &Project) -> Value {
         let mut rows: Vec<Value> = ins
             .iter()
             .map(|i| {
-                let what = [i.mic.as_str(), i.stand.label()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(", ");
-                colored(vec![format!("In {}", num(i.port)), i.no.to_string(), i.name.clone(), what, if i.phantom { "48V".into() } else { String::new() }], false, &i.color)
+                let what = [i.mic.as_str(), i.stand.label()]
+                    .iter()
+                    .filter(|x| !x.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                colored(
+                    vec![
+                        format!("In {}", num(i.port)),
+                        i.no.to_string(),
+                        i.name.clone(),
+                        what,
+                        if i.phantom {
+                            "48V".into()
+                        } else {
+                            String::new()
+                        },
+                    ],
+                    false,
+                    &i.color,
+                )
             })
             .collect();
         rows.extend(outs.iter().map(|o| {
-            let to = if o.dest == Destination::Pa { o.target.clone() } else { format!("{}: {}", o.dest.label(), o.target) };
-            colored(vec![format!("Out {}", num(o.port)), String::new(), o.name.clone(), to, String::new()], false, &o.color)
+            let to = if o.dest == Destination::Pa {
+                o.target.clone()
+            } else {
+                format!("{}: {}", o.dest.label(), o.target)
+            };
+            colored(
+                vec![
+                    format!("Out {}", num(o.port)),
+                    String::new(),
+                    o.name.clone(),
+                    to,
+                    String::new(),
+                ],
+                false,
+                &o.color,
+            )
         }));
         let at = location_name(p, d.location);
-        let title = [d.name.as_str(), at.as_str(), d.model.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("  ·  ");
+        let title = [d.name.as_str(), at.as_str(), d.model.as_str()]
+            .iter()
+            .filter(|x| !x.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join("  ·  ");
         sections.push(json!({ "title": title, "rows": rows, "newpage": true }));
     }
     if sections.is_empty() {
-        sections.push(section("No stagebox has anything plugged in yet.", Vec::new()));
+        sections.push(section(
+            "No stagebox has anything plugged in yet.",
+            Vec::new(),
+        ));
     }
     json!({
         "head": ["Port", "Ch", "Name", "Mic / stand / to", "48V"],
@@ -640,7 +747,12 @@ fn output_list(p: &Project) -> Value {
             colored(
                 vec![
                     o.name.clone(),
-                    [device_label(p, o.desk), o.bus.clone()].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" "),
+                    [device_label(p, o.desk), o.bus.clone()]
+                        .iter()
+                        .filter(|x| !x.is_empty())
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" "),
                     match line {
                         Some((l, Some(c))) => format!("{} / {c}", link_label(p, Some(l))),
                         Some((l, None)) => link_label(p, Some(l)),
@@ -671,7 +783,8 @@ fn output_list(p: &Project) -> Value {
 fn monitor_list(p: &Project) -> Value {
     use bp_core::patch::device_label;
     let pa = &p.patch;
-    let mons: Vec<&bp_core::patch::Output> = pa.outputs.iter().filter(|o| o.dest.is_monitor()).collect();
+    let mons: Vec<&bp_core::patch::Output> =
+        pa.outputs.iter().filter(|o| o.dest.is_monitor()).collect();
     let mut people: Vec<Option<Id>> = Vec::new();
     for o in &mons {
         if !people.contains(&o.performer) {
@@ -679,7 +792,14 @@ fn monitor_list(p: &Project) -> Value {
         }
     }
     // People first (cast order), shared ways last.
-    people.sort_by_key(|x| x.map_or(usize::MAX, |id| p.cast.iter().position(|c| c.id == id).unwrap_or(usize::MAX - 1)));
+    people.sort_by_key(|x| {
+        x.map_or(usize::MAX, |id| {
+            p.cast
+                .iter()
+                .position(|c| c.id == id)
+                .unwrap_or(usize::MAX - 1)
+        })
+    });
     let sections: Vec<Value> = people
         .iter()
         .map(|who| {
@@ -692,7 +812,17 @@ fn monitor_list(p: &Project) -> Value {
                         (d, _) => d,
                     };
                     colored(
-                        vec![o.name.clone(), o.dest.label().into(), [device_label(p, o.desk), o.bus.clone()].join(" ").trim().to_string(), dev, o.target.clone(), o.mix_notes.clone()],
+                        vec![
+                            o.name.clone(),
+                            o.dest.label().into(),
+                            [device_label(p, o.desk), o.bus.clone()]
+                                .join(" ")
+                                .trim()
+                                .to_string(),
+                            dev,
+                            o.target.clone(),
+                            o.mix_notes.clone(),
+                        ],
                         false,
                         &o.color,
                     )
@@ -727,7 +857,17 @@ fn pack(p: &Project) -> Value {
             let rows = list
                 .iter()
                 .filter(|x| x.group == *g)
-                .map(|x| row(vec![x.count.to_string(), x.what.clone(), x.notes.clone(), String::new()], false))
+                .map(|x| {
+                    row(
+                        vec![
+                            x.count.to_string(),
+                            x.what.clone(),
+                            x.notes.clone(),
+                            String::new(),
+                        ],
+                        false,
+                    )
+                })
                 .collect();
             section(g, rows)
         })
@@ -740,38 +880,59 @@ fn pack(p: &Project) -> Value {
     })
 }
 
+/// Labels stop at this channel: no desk or stagebox has more, and a mistyped
+/// channel number must not print a million labels.
+const MAX_LABEL_CHANNEL: u32 = 512;
+
 fn labels(p: &Project) -> Value {
     use bp_core::patch::location_name;
     let pa = &p.patch;
     let mut strips = Vec::new();
     for d in pa.devices.iter().filter(|d| d.kind.is_desk()) {
-        let mut ch: Vec<(u32, &bp_core::patch::Input)> = pa.inputs.iter().filter_map(|i| i.feed(d.id).map(|c| (c, i))).collect();
+        let mut ch: Vec<(u32, &bp_core::patch::Input)> = pa
+            .inputs
+            .iter()
+            .filter_map(|i| i.feed(d.id).map(|c| (c, i)))
+            .collect();
         if ch.is_empty() {
             continue;
         }
         ch.sort_by_key(|x| x.0);
-        let max = ch.last().map_or(0, |x| x.0);
+        let max = ch.last().map_or(0, |x| x.0).min(MAX_LABEL_CHANNEL);
         let cells: Vec<Value> = (1..=max)
             .map(|n| match ch.iter().find(|x| x.0 == n) {
                 Some((_, i)) => json!({"no": n.to_string(), "name": i.name, "color": i.color}),
                 None => json!({"no": n.to_string(), "name": "", "color": ""}),
             })
             .collect();
-        strips.push(json!({"title": format!("{}: input channels", d.name), "cells": cells, "per": 8}));
+        strips.push(
+            json!({"title": format!("{}: input channels", d.name), "cells": cells, "per": 8}),
+        );
     }
     for d in pa.devices.iter().filter(|d| !d.kind.is_desk()) {
-        let ins: Vec<&bp_core::patch::Input> = pa.inputs.iter().filter(|i| i.stagebox == Some(d.id)).collect();
+        let ins: Vec<&bp_core::patch::Input> = pa
+            .inputs
+            .iter()
+            .filter(|i| i.stagebox == Some(d.id))
+            .collect();
         if ins.is_empty() {
             continue;
         }
-        let cells: Vec<Value> = (1..=d.inputs.max(ins.iter().filter_map(|i| i.port).max().unwrap_or(0)))
+        let last = d
+            .inputs
+            .max(ins.iter().filter_map(|i| i.port).max().unwrap_or(0));
+        let cells: Vec<Value> = (1..=last.min(MAX_LABEL_CHANNEL))
             .map(|n| match ins.iter().find(|i| i.port == Some(n)) {
                 Some(i) => json!({"no": n.to_string(), "name": format!("{} {}", i.no, i.name), "color": i.color}),
                 None => json!({"no": n.to_string(), "name": "", "color": ""}),
             })
             .collect();
         let at = location_name(p, d.location);
-        let title = if at.is_empty() { format!("{}: inputs", d.name) } else { format!("{} ({at}): inputs", d.name) };
+        let title = if at.is_empty() {
+            format!("{}: inputs", d.name)
+        } else {
+            format!("{} ({at}): inputs", d.name)
+        };
         strips.push(json!({"title": title, "cells": cells, "per": 8}));
     }
     json!({ "strips": strips, "legend": "Cut along the dashed lines." })
@@ -783,13 +944,21 @@ const UNCHECKED: &str = "\u{1}check:0";
 
 /// One part of a plan as a table section: its own head, widths and rows.
 /// `group` names a column whose value splits the rows into sections.
-fn plan_sections(p: &Project, plan: Id, part: bp_core::plan_grid::Part, title: &str, group: Option<usize>) -> Vec<Value> {
+fn plan_sections(
+    p: &Project,
+    plan: Id,
+    part: bp_core::plan_grid::Part,
+    title: &str,
+    group: Option<usize>,
+) -> Vec<Value> {
     use bp_core::grid::{ColKind, Grid};
     let g = bp_core::plan_grid::PlanGrid { plan, part };
     let cols = g.columns(p);
     let check = |k: &ColKind| matches!(k, ColKind::Choice(o) if o.len() == 2 && o[0].is_empty() && o[1] == "yes");
     // Colour columns become the row tint; the group column the section title.
-    let shown: Vec<usize> = (0..cols.len()).filter(|c| cols[*c].kind != ColKind::Color && Some(*c) != group).collect();
+    let shown: Vec<usize> = (0..cols.len())
+        .filter(|c| cols[*c].kind != ColKind::Color && Some(*c) != group)
+        .collect();
     let head: Vec<&str> = shown.iter().map(|c| cols[*c].title.as_str()).collect();
     let widths: Vec<Value> = shown
         .iter()
@@ -805,7 +974,10 @@ fn plan_sections(p: &Project, plan: Id, part: bp_core::plan_grid::Part, title: &
     // Without any wide column the table would not fill the page.
     let widths = if widths.iter().all(|w| w == &json!(0)) {
         let mut w = widths;
-        if let Some(i) = shown.iter().position(|c| matches!(cols[*c].kind, ColKind::Text)) {
+        if let Some(i) = shown
+            .iter()
+            .position(|c| matches!(cols[*c].kind, ColKind::Text))
+        {
             w[i] = json!(1);
         }
         w
@@ -854,7 +1026,9 @@ fn plan_sections(p: &Project, plan: Id, part: bp_core::plan_grid::Part, title: &
 fn plan(p: &Project, id: Id, opts: &Options) -> Value {
     use bp_core::plan_grid::Part;
     use bp_core::plans::PlanKind;
-    let Some(plan) = p.plan(id) else { return Value::Null };
+    let Some(plan) = p.plan(id) else {
+        return Value::Null;
+    };
     let mut d = json!({
         "title": if plan.name.trim().is_empty() { plan.kind.plan_type().label().to_string() } else { plan.name.clone() },
         "subtitle": "",
@@ -905,7 +1079,9 @@ fn plan(p: &Project, id: Id, opts: &Options) -> Value {
             d["subtitle"] = json!(r.date);
             d["sections"] = json!(plan_sections(p, id, Part::Run, "", None));
         }
-        PlanKind::Contacts(_) => d["sections"] = json!(plan_sections(p, id, Part::Contacts, "", Some(2))),
+        PlanKind::Contacts(_) => {
+            d["sections"] = json!(plan_sections(p, id, Part::Contacts, "", Some(2)))
+        }
         PlanKind::Packlist(k) => {
             let packed = k.rows.iter().filter(|r| r.packed).count();
             d["subtitle"] = json!(format!("{packed} of {} packed", k.rows.len()));
@@ -925,7 +1101,10 @@ fn plan(p: &Project, id: Id, opts: &Options) -> Value {
 /// The cover of a production pack: the production and the contents.
 pub(crate) fn package(p: &Project, opts: &Options, entries: Vec<Value>, pages: usize) -> Data {
     let rev = if p.mic.revision.number > 0 {
-        format!("Mic plan Rev {} · {}", p.mic.revision.number, p.mic.revision.date)
+        format!(
+            "Mic plan Rev {} · {}",
+            p.mic.revision.number, p.mic.revision.date
+        )
     } else {
         String::new()
     };

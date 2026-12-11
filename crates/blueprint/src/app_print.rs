@@ -41,7 +41,10 @@ impl Default for PrintState {
 
 impl PrintState {
     pub fn options(&self, p: &bp_core::model::Project, doc: Doc) -> Options {
-        self.opts.get(&doc).copied().unwrap_or_else(|| bp_print::options_for(p, doc))
+        self.opts
+            .get(&doc)
+            .copied()
+            .unwrap_or_else(|| bp_print::options_for(p, doc))
     }
 }
 
@@ -77,17 +80,37 @@ impl App {
             .plans
             .iter()
             .map(|p| {
-                let name = if p.name.trim().is_empty() { p.kind.plan_type().label().to_string() } else { p.name.clone() };
-                (p.id, name, matches!(p.kind, bp_core::plans::PlanKind::StagePlot(_)))
+                let name = if p.name.trim().is_empty() {
+                    p.kind.plan_type().label().to_string()
+                } else {
+                    p.name.clone()
+                };
+                (
+                    p.id,
+                    name,
+                    matches!(p.kind, bp_core::plans::PlanKind::StagePlot(_)),
+                )
             })
             .collect();
         let lists: Vec<(Id, String)> = doc
             .project
             .setlists
             .iter()
-            .map(|s| (s.id, if s.name.trim().is_empty() { "Untitled setlist".into() } else { s.name.clone() }))
+            .map(|s| {
+                (
+                    s.id,
+                    if s.name.trim().is_empty() {
+                        "Untitled setlist".into()
+                    } else {
+                        s.name.clone()
+                    },
+                )
+            })
             .collect();
-        let available: Vec<(Doc, String)> = bp_print::available(&doc.project).into_iter().map(|d| (d, bp_print::doc_name(&doc.project, d))).collect();
+        let available: Vec<(Doc, String)> = bp_print::available(&doc.project)
+            .into_iter()
+            .map(|d| (d, bp_print::doc_name(&doc.project, d)))
+            .collect();
         let pack = self.pack(&doc.project);
         let mut pack_changed = None;
         let current = self.print.doc;
@@ -235,7 +258,10 @@ impl App {
         }
         if pick != current {
             self.print.doc = pick;
-            opts = self.doc.as_ref().map_or(opts, |d| self.print.options(&d.project, pick));
+            opts = self
+                .doc
+                .as_ref()
+                .map_or(opts, |d| self.print.options(&d.project, pick));
         }
         self.print.opts.insert(pick, opts);
 
@@ -264,7 +290,9 @@ impl App {
             }
         }
 
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview_pages(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| self.preview_pages(ui));
     }
 
     fn revision_box(&mut self, ui: &mut egui::Ui) {
@@ -301,8 +329,15 @@ impl App {
             Ok(printed) => {
                 for i in 0..printed.pages().min(MAX_PREVIEW_PAGES) {
                     if let Some((w, h, rgba)) = printed.render(i, 1.5) {
-                        let img = egui::ColorImage::from_rgba_premultiplied([w as usize, h as usize], &rgba);
-                        pages.push(ctx.load_texture(format!("print_page_{i}"), img, egui::TextureOptions::LINEAR));
+                        let img = egui::ColorImage::from_rgba_premultiplied(
+                            [w as usize, h as usize],
+                            &rgba,
+                        );
+                        pages.push(ctx.load_texture(
+                            format!("print_page_{i}"),
+                            img,
+                            egui::TextureOptions::LINEAR,
+                        ));
                     }
                 }
                 warnings = printed.warnings.clone();
@@ -311,7 +346,17 @@ impl App {
             }
             Err(e) => (0, Some(e)),
         };
-        self.print.preview = Some(Preview { generation, doc, opts, pages, total, warnings, fit, error, took: started.elapsed() });
+        self.print.preview = Some(Preview {
+            generation,
+            doc,
+            opts,
+            pages,
+            total,
+            warnings,
+            fit,
+            error,
+            took: started.elapsed(),
+        });
         self.print.wanted = None;
     }
 
@@ -336,35 +381,49 @@ impl App {
                 .color(theme::MUTED),
             );
             if pv.total > pv.pages.len() {
-                ui.label(RichText::new(format!("(preview shows the first {})", pv.pages.len())).small().color(theme::MUTED));
+                ui.label(
+                    RichText::new(format!("(preview shows the first {})", pv.pages.len()))
+                        .small()
+                        .color(theme::MUTED),
+                );
             }
             if let Some(f) = pv.fit {
-                ui.label(RichText::new(format!("· type fitted at {f:.1} pt")).small().color(theme::MUTED));
+                ui.label(
+                    RichText::new(format!("· type fitted at {f:.1} pt"))
+                        .small()
+                        .color(theme::MUTED),
+                );
             }
         });
         for w in &pv.warnings {
             ui.label(RichText::new(w).color(theme::WARN));
         }
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let w = (ui.available_width() - 8.0).clamp(200.0, 1100.0);
-            for t in &pv.pages {
-                let size = t.size_vec2();
-                let h = w * size.y / size.x;
-                ui.add_space(6.0);
-                let img = egui::Image::new((t.id(), egui::vec2(w, h)));
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(1.0, theme::LINE))
-                    .show(ui, |ui| ui.add(img));
-            }
-            ui.add_space(12.0);
-        });
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let w = (ui.available_width() - 8.0).clamp(200.0, 1100.0);
+                for t in &pv.pages {
+                    let size = t.size_vec2();
+                    let h = w * size.y / size.x;
+                    ui.add_space(6.0);
+                    let img = egui::Image::new((t.id(), egui::vec2(w, h)));
+                    egui::Frame::new()
+                        .stroke(egui::Stroke::new(1.0, theme::LINE))
+                        .show(ui, |ui| ui.add(img));
+                }
+                ui.add_space(12.0);
+            });
     }
 
     fn pick_pdf(&self, doc: Doc) -> Option<PathBuf> {
         if !self.dialogs {
             return None;
         }
-        let name = self.doc.as_ref().map(|d| d.title()).unwrap_or_else(|| "Untitled".into());
+        let name = self
+            .doc
+            .as_ref()
+            .map(|d| d.title())
+            .unwrap_or_else(|| "Untitled".into());
         let mut d = rfd::FileDialog::new()
             .set_title("Export PDF")
             .add_filter("PDF", &["pdf"])
@@ -372,14 +431,24 @@ impl App {
         if let Some(dir) = &self.settings.last_dir {
             d = d.set_directory(dir);
         }
-        d.save_file().map(|p| if p.extension().is_none() { p.with_extension("pdf") } else { p })
+        d.save_file().map(|p| {
+            if p.extension().is_none() {
+                p.with_extension("pdf")
+            } else {
+                p
+            }
+        })
     }
 
     fn pick_png(&self, doc: Doc) -> Option<PathBuf> {
         if !self.dialogs {
             return None;
         }
-        let name = self.doc.as_ref().map(|d| d.title()).unwrap_or_else(|| "Untitled".into());
+        let name = self
+            .doc
+            .as_ref()
+            .map(|d| d.title())
+            .unwrap_or_else(|| "Untitled".into());
         let mut d = rfd::FileDialog::new()
             .set_title("Export PNG")
             .add_filter("PNG image", &["png"])
@@ -387,15 +456,27 @@ impl App {
         if let Some(dir) = &self.settings.last_dir {
             d = d.set_directory(dir);
         }
-        d.save_file().map(|p| if p.extension().is_none() { p.with_extension("png") } else { p })
+        d.save_file().map(|p| {
+            if p.extension().is_none() {
+                p.with_extension("png")
+            } else {
+                p
+            }
+        })
     }
 
     /// Lay out `doc` and write its first page as a PNG (300 dpi). True when written.
     pub fn export_png(&mut self, doc: Doc, path: &Path) -> bool {
-        let Some(d) = self.doc.as_ref() else { return false };
+        let Some(d) = self.doc.as_ref() else {
+            return false;
+        };
         let opts = self.print.options(&d.project, doc);
-        let r = self.printed(&d.project, doc, &opts)
-            .and_then(|p| p.png(0, 300.0 / 72.0).ok_or_else(|| "the page could not be drawn".to_string()))
+        let r = self
+            .printed(&d.project, doc, &opts)
+            .and_then(|p| {
+                p.png(0, 300.0 / 72.0)
+                    .ok_or_else(|| "the page could not be drawn".to_string())
+            })
             .and_then(|png| bp_core::project::atomic_write(path, &png).map_err(|e| e.to_string()));
         match r {
             Ok(()) => {
@@ -411,22 +492,38 @@ impl App {
 
     /// The document's name for file names ("Mic plot", the setlist's name).
     fn doc_name(&self, doc: Doc) -> String {
-        self.doc.as_ref().map_or_else(|| doc.title().to_string(), |d| bp_print::doc_name(&d.project, doc))
+        self.doc.as_ref().map_or_else(
+            || doc.title().to_string(),
+            |d| bp_print::doc_name(&d.project, doc),
+        )
     }
 
     /// The prints in the production pack (those that still exist).
     pub fn pack(&self, p: &bp_core::model::Project) -> Vec<Doc> {
         let available = bp_print::available(p);
         match &self.print.pack {
-            Some(v) => v.iter().copied().filter(|d| available.contains(d)).collect(),
+            Some(v) => v
+                .iter()
+                .copied()
+                .filter(|d| available.contains(d))
+                .collect(),
             None => bp_print::default_package(p),
         }
     }
 
     /// Lay out a print (the production pack with the chosen prints).
-    fn printed(&self, p: &bp_core::model::Project, doc: Doc, opts: &Options) -> Result<bp_print::Printed, String> {
+    fn printed(
+        &self,
+        p: &bp_core::model::Project,
+        doc: Doc,
+        opts: &Options,
+    ) -> Result<bp_print::Printed, String> {
         if doc == Doc::Package {
-            let items: Vec<(Doc, Options)> = self.pack(p).into_iter().map(|d| (d, self.print.options(p, d))).collect();
+            let items: Vec<(Doc, Options)> = self
+                .pack(p)
+                .into_iter()
+                .map(|d| (d, self.print.options(p, d)))
+                .collect();
             if items.is_empty() {
                 return Err("Choose at least one print for the pack.".into());
             }
@@ -438,9 +535,12 @@ impl App {
 
     /// Lay out `doc` and write the PDF. True when written.
     pub fn export_pdf(&mut self, doc: Doc, path: &Path) -> bool {
-        let Some(d) = self.doc.as_ref() else { return false };
+        let Some(d) = self.doc.as_ref() else {
+            return false;
+        };
         let opts = self.print.options(&d.project, doc);
-        let r = self.printed(&d.project, doc, &opts)
+        let r = self
+            .printed(&d.project, doc, &opts)
             .and_then(|p| p.pdf())
             .and_then(|pdf| bp_core::project::atomic_write(path, &pdf).map_err(|e| e.to_string()));
         match r {

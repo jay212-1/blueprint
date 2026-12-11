@@ -119,7 +119,9 @@ impl Connector {
             "nl4" | "nl8" => return Some(Connector::Speakon),
             _ => {}
         }
-        Connector::ALL.into_iter().find(|k| k.label().eq_ignore_ascii_case(&v))
+        Connector::ALL
+            .into_iter()
+            .find(|k| k.label().eq_ignore_ascii_case(&v))
     }
 }
 
@@ -227,7 +229,13 @@ pub enum Stand {
 }
 
 impl Stand {
-    pub const ALL: [Stand; 5] = [Stand::None, Stand::Small, Stand::Tall, Stand::Clamp, Stand::Floor];
+    pub const ALL: [Stand; 5] = [
+        Stand::None,
+        Stand::Small,
+        Stand::Tall,
+        Stand::Clamp,
+        Stand::Floor,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -301,13 +309,19 @@ pub struct Input {
 
 impl Input {
     pub fn feed(&self, desk: Id) -> Option<u32> {
-        self.feeds.iter().find(|f| f.device == desk).map(|f| f.channel)
+        self.feeds
+            .iter()
+            .find(|f| f.device == desk)
+            .map(|f| f.channel)
     }
 
     pub fn set_feed(&mut self, desk: Id, channel: Option<u32>) {
         self.feeds.retain(|f| f.device != desk);
         if let Some(c) = channel {
-            self.feeds.push(Feed { device: desk, channel: c });
+            self.feeds.push(Feed {
+                device: desk,
+                channel: c,
+            });
         }
     }
 }
@@ -427,7 +441,11 @@ impl Patch {
 
     /// Desks and recorders, in device order: one feed column each.
     pub fn desks(&self) -> Vec<Id> {
-        self.devices.iter().filter(|d| d.kind.is_desk()).map(|d| d.id).collect()
+        self.devices
+            .iter()
+            .filter(|d| d.kind.is_desk())
+            .map(|d| d.id)
+            .collect()
     }
 
     /// The line from (or to) a device, when there is exactly one.
@@ -442,14 +460,18 @@ impl Patch {
 
     /// The line an input travels on, and its channel there.
     pub fn input_line(&self, i: &Input) -> Option<(Id, Option<u32>)> {
-        let link = i.link.or_else(|| i.stagebox.and_then(|s| self.only_link(s)))?;
+        let link = i
+            .link
+            .or_else(|| i.stagebox.and_then(|s| self.only_link(s)))?;
         let analog = self.link(link).is_some_and(|l| l.kind.is_analog());
         Some((link, i.link_ch.or(if analog { i.port } else { None })))
     }
 
     /// The line an output travels on, and its channel there.
     pub fn output_line(&self, o: &Output) -> Option<(Id, Option<u32>)> {
-        let link = o.link.or_else(|| o.device.and_then(|s| self.only_link(s)))?;
+        let link = o
+            .link
+            .or_else(|| o.device.and_then(|s| self.only_link(s)))?;
         let analog = self.link(link).is_some_and(|l| l.kind.is_analog());
         Some((link, o.link_ch.or(if analog { o.port } else { None })))
     }
@@ -491,12 +513,16 @@ impl Patch {
 
 /// "SB1 (Drum riser)".
 pub fn device_label(p: &Project, id: Option<Id>) -> String {
-    let Some(d) = id.and_then(|i| p.patch.device(i)) else { return String::new() };
+    let Some(d) = id.and_then(|i| p.patch.device(i)) else {
+        return String::new();
+    };
     d.name.clone()
 }
 
 pub fn link_label(p: &Project, id: Option<Id>) -> String {
-    id.and_then(|i| p.patch.link(i)).map(|l| l.name.clone()).unwrap_or_default()
+    id.and_then(|i| p.patch.link(i))
+        .map(|l| l.name.clone())
+        .unwrap_or_default()
 }
 
 pub fn location_name(p: &Project, id: Option<Id>) -> String {
@@ -509,7 +535,11 @@ pub fn location_name(p: &Project, id: Option<Id>) -> String {
 pub fn input_path(p: &Project, i: &Input) -> Vec<String> {
     let pa = &p.patch;
     let mut steps = Vec::new();
-    let what = if i.source.trim().is_empty() { i.name.trim() } else { i.source.trim() };
+    let what = if i.source.trim().is_empty() {
+        i.name.trim()
+    } else {
+        i.source.trim()
+    };
     steps.push(match (what.is_empty(), i.mic.trim().is_empty()) {
         (_, true) => what.to_string(),
         (true, false) => i.mic.trim().to_string(),
@@ -518,7 +548,11 @@ pub fn input_path(p: &Project, i: &Input) -> Vec<String> {
     if let Some(sb) = i.stagebox.and_then(|s| pa.device(s)) {
         let at = location_name(p, sb.location);
         let port = i.port.map(|x| format!(" in {x}")).unwrap_or_default();
-        steps.push(if at.is_empty() { format!("{}{port}", sb.name) } else { format!("{}{port} ({at})", sb.name) });
+        steps.push(if at.is_empty() {
+            format!("{}{port}", sb.name)
+        } else {
+            format!("{}{port} ({at})", sb.name)
+        });
     }
     if let Some((l, ch)) = pa.input_line(i) {
         if let Some(l) = pa.link(l) {
@@ -579,8 +613,27 @@ pub fn output_path(p: &Project, o: &Output) -> Vec<String> {
 /// Mics that need phantom power (models known to be condensers, or the word
 /// "condenser" in the mic column).
 const CONDENSERS: [&str; 22] = [
-    "condenser", "km184", "km 184", "c414", "c 414", "c451", "sm81", "e614", "e 614", "at4050",
-    "at4040", "at4033", "ksm32", "ksm137", "nt5", "nt55", "u87", "tlm", "c214", "m930", "beta 91",
+    "condenser",
+    "km184",
+    "km 184",
+    "c414",
+    "c 414",
+    "c451",
+    "sm81",
+    "e614",
+    "e 614",
+    "at4050",
+    "at4040",
+    "at4033",
+    "ksm32",
+    "ksm137",
+    "nt5",
+    "nt55",
+    "u87",
+    "tlm",
+    "c214",
+    "m930",
+    "beta 91",
     "beta91",
 ];
 
@@ -592,27 +645,59 @@ pub fn needs_phantom(mic: &str) -> bool {
 /// A DI box (the mic column says "DI").
 pub fn is_di(mic: &str) -> bool {
     let m = mic.trim().to_ascii_lowercase();
-    m == "di" || m.starts_with("di ") || m.ends_with(" di") || m.contains("di box") || m.contains("di-box")
+    m == "di"
+        || m.starts_with("di ")
+        || m.ends_with(" di")
+        || m.contains("di box")
+        || m.contains("di-box")
 }
 
 /// What is wrong in the patch.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PatchProblem {
     /// Two inputs (or two outputs) on the same port of a device.
-    PortTwice { device: Id, port: u32, output: bool, rows: Vec<usize> },
+    PortTwice {
+        device: Id,
+        port: u32,
+        output: bool,
+        rows: Vec<usize>,
+    },
     /// Two inputs on the same desk channel.
-    DeskChannelTwice { device: Id, channel: u32, rows: Vec<usize> },
+    DeskChannelTwice {
+        device: Id,
+        channel: u32,
+        rows: Vec<usize>,
+    },
     /// Two signals on the same channel of a line.
-    LineChannelTwice { link: Id, channel: u32, output: bool, rows: Vec<usize> },
+    LineChannelTwice {
+        link: Id,
+        channel: u32,
+        output: bool,
+        rows: Vec<usize>,
+    },
     /// An input that reaches no desk, an output that goes nowhere.
     NoTarget { row: usize, output: bool },
     /// A port number above the device's port count.
-    PortOutOfRange { device: Id, port: u32, output: bool, row: usize },
+    PortOutOfRange {
+        device: Id,
+        port: u32,
+        output: bool,
+        row: usize,
+    },
     /// A desk channel above the desk's channel count.
-    DeskChannelOutOfRange { device: Id, channel: u32, row: usize },
+    DeskChannelOutOfRange {
+        device: Id,
+        channel: u32,
+        row: usize,
+    },
     /// More channels on a line than it carries (or a channel above it).
     LineFull { link: Id, used: u32 },
-    LineChannelOutOfRange { link: Id, channel: u32, output: bool, row: usize },
+    LineChannelOutOfRange {
+        link: Id,
+        channel: u32,
+        output: bool,
+        row: usize,
+    },
     /// A condenser mic without phantom power.
     NoPhantom { row: usize },
 }
@@ -625,9 +710,15 @@ impl PatchProblem {
         let what = |output: bool| if output { "outputs" } else { "inputs" };
         let name = |row: &usize, output: bool| {
             if output {
-                pa.outputs.get(*row).map(|o| format!("Output \"{}\"", o.name)).unwrap_or_default()
+                pa.outputs
+                    .get(*row)
+                    .map(|o| format!("Output \"{}\"", o.name))
+                    .unwrap_or_default()
             } else {
-                pa.inputs.get(*row).map(|i| format!("Input {} \"{}\"", i.no, i.name)).unwrap_or_default()
+                pa.inputs
+                    .get(*row)
+                    .map(|i| format!("Input {} \"{}\"", i.no, i.name))
+                    .unwrap_or_default()
             }
         };
         let names = |rows: &[usize], output: bool| {
@@ -643,14 +734,41 @@ impl PatchProblem {
                 .join(", ")
         };
         match self {
-            PatchProblem::PortTwice { device, port, output, rows } => {
-                format!("{} port {port} has two {}: {}", dev(device), what(*output), names(rows, *output))
+            PatchProblem::PortTwice {
+                device,
+                port,
+                output,
+                rows,
+            } => {
+                format!(
+                    "{} port {port} has two {}: {}",
+                    dev(device),
+                    what(*output),
+                    names(rows, *output)
+                )
             }
-            PatchProblem::DeskChannelTwice { device, channel, rows } => {
-                format!("{} channel {channel} has two inputs: {}", dev(device), names(rows, false))
+            PatchProblem::DeskChannelTwice {
+                device,
+                channel,
+                rows,
+            } => {
+                format!(
+                    "{} channel {channel} has two inputs: {}",
+                    dev(device),
+                    names(rows, false)
+                )
             }
-            PatchProblem::LineChannelTwice { link, channel, output, rows } => {
-                format!("{} channel {channel} carries two signals: {}", line(link), names(rows, *output))
+            PatchProblem::LineChannelTwice {
+                link,
+                channel,
+                output,
+                rows,
+            } => {
+                format!(
+                    "{} channel {channel} carries two signals: {}",
+                    line(link),
+                    names(rows, *output)
+                )
             }
             PatchProblem::NoTarget { row, output } => {
                 if *output {
@@ -659,37 +777,76 @@ impl PatchProblem {
                     format!("{} reaches no desk", name(row, false))
                 }
             }
-            PatchProblem::PortOutOfRange { device, port, output, row } => {
-                let n = pa.device(*device).map(|d| if *output { d.outputs } else { d.inputs }).unwrap_or(0);
-                format!("{}: {} has only {n} {} (port {port})", name(row, *output), dev(device), what(*output))
+            PatchProblem::PortOutOfRange {
+                device,
+                port,
+                output,
+                row,
+            } => {
+                let n = pa
+                    .device(*device)
+                    .map(|d| if *output { d.outputs } else { d.inputs })
+                    .unwrap_or(0);
+                format!(
+                    "{}: {} has only {n} {} (port {port})",
+                    name(row, *output),
+                    dev(device),
+                    what(*output)
+                )
             }
-            PatchProblem::DeskChannelOutOfRange { device, channel, row } => {
+            PatchProblem::DeskChannelOutOfRange {
+                device,
+                channel,
+                row,
+            } => {
                 let n = pa.device(*device).map(|d| d.inputs).unwrap_or(0);
-                format!("{}: {} has only {n} channels (channel {channel})", name(row, false), dev(device))
+                format!(
+                    "{}: {} has only {n} channels (channel {channel})",
+                    name(row, false),
+                    dev(device)
+                )
             }
             PatchProblem::LineFull { link, used } => {
                 let n = pa.link(*link).map(|l| l.channels).unwrap_or(0);
-                format!("{} carries {used} signals but has only {n} channels", line(link))
+                format!(
+                    "{} carries {used} signals but has only {n} channels",
+                    line(link)
+                )
             }
-            PatchProblem::LineChannelOutOfRange { link, channel, output, row } => {
+            PatchProblem::LineChannelOutOfRange {
+                link,
+                channel,
+                output,
+                row,
+            } => {
                 let n = pa.link(*link).map(|l| l.channels).unwrap_or(0);
-                format!("{}: {} has only {n} channels (channel {channel})", name(row, *output), line(link))
+                format!(
+                    "{}: {} has only {n} channels (channel {channel})",
+                    name(row, *output),
+                    line(link)
+                )
             }
-            PatchProblem::NoPhantom { row } => format!("{}: condenser mic without phantom power (48V)", name(row, false)),
+            PatchProblem::NoPhantom { row } => format!(
+                "{}: condenser mic without phantom power (48V)",
+                name(row, false)
+            ),
         }
     }
 
     /// Input row (or output row) the problem points at.
     pub fn place(&self) -> (bool, Option<usize>) {
         match self {
-            PatchProblem::PortTwice { output, rows, .. } | PatchProblem::LineChannelTwice { output, rows, .. } => {
+            PatchProblem::PortTwice { output, rows, .. }
+            | PatchProblem::LineChannelTwice { output, rows, .. } => {
                 (*output, rows.get(1).copied())
             }
             PatchProblem::DeskChannelTwice { rows, .. } => (false, rows.get(1).copied()),
             PatchProblem::NoTarget { row, output }
             | PatchProblem::PortOutOfRange { row, output, .. }
             | PatchProblem::LineChannelOutOfRange { row, output, .. } => (*output, Some(*row)),
-            PatchProblem::DeskChannelOutOfRange { row, .. } | PatchProblem::NoPhantom { row } => (false, Some(*row)),
+            PatchProblem::DeskChannelOutOfRange { row, .. } | PatchProblem::NoPhantom { row } => {
+                (false, Some(*row))
+            }
             PatchProblem::LineFull { .. } => (false, None),
         }
     }
@@ -697,10 +854,13 @@ impl PatchProblem {
     /// The rows marked in the tables: (output?, row).
     pub fn rows(&self) -> Vec<(bool, usize)> {
         match self {
-            PatchProblem::PortTwice { output, rows, .. } | PatchProblem::LineChannelTwice { output, rows, .. } => {
+            PatchProblem::PortTwice { output, rows, .. }
+            | PatchProblem::LineChannelTwice { output, rows, .. } => {
                 rows.iter().map(|r| (*output, *r)).collect()
             }
-            PatchProblem::DeskChannelTwice { rows, .. } => rows.iter().map(|r| (false, *r)).collect(),
+            PatchProblem::DeskChannelTwice { rows, .. } => {
+                rows.iter().map(|r| (false, *r)).collect()
+            }
             _ => match self.place() {
                 (o, Some(r)) => vec![(o, r)],
                 _ => Vec::new(),
@@ -721,13 +881,25 @@ pub fn check(p: &Project) -> Vec<PatchProblem> {
         if let (Some(d), Some(port)) = (i.stagebox, i.port) {
             ports.entry((d, port, false)).or_default().push(row);
             if pa.device(d).is_some_and(|x| port == 0 || port > x.inputs) {
-                out.push(PatchProblem::PortOutOfRange { device: d, port, output: false, row });
+                out.push(PatchProblem::PortOutOfRange {
+                    device: d,
+                    port,
+                    output: false,
+                    row,
+                });
             }
         }
         for f in &i.feeds {
             desk.entry((f.device, f.channel)).or_default().push(row);
-            if pa.device(f.device).is_some_and(|x| f.channel == 0 || f.channel > x.inputs) {
-                out.push(PatchProblem::DeskChannelOutOfRange { device: f.device, channel: f.channel, row });
+            if pa
+                .device(f.device)
+                .is_some_and(|x| f.channel == 0 || f.channel > x.inputs)
+            {
+                out.push(PatchProblem::DeskChannelOutOfRange {
+                    device: f.device,
+                    channel: f.channel,
+                    row,
+                });
             }
         }
         if let Some((l, Some(ch))) = pa.input_line(i) {
@@ -738,7 +910,12 @@ pub fn check(p: &Project) -> Vec<PatchProblem> {
             }
             used.entry(l).or_default().insert((false, ch));
             if pa.link(l).is_some_and(|x| ch == 0 || ch > x.channels) {
-                out.push(PatchProblem::LineChannelOutOfRange { link: l, channel: ch, output: false, row });
+                out.push(PatchProblem::LineChannelOutOfRange {
+                    link: l,
+                    channel: ch,
+                    output: false,
+                    row,
+                });
             }
         }
         if i.feeds.is_empty() && !(i.name.trim().is_empty() && i.source.trim().is_empty()) {
@@ -752,7 +929,12 @@ pub fn check(p: &Project) -> Vec<PatchProblem> {
         if let (Some(d), Some(port)) = (o.device, o.port) {
             ports.entry((d, port, true)).or_default().push(row);
             if pa.device(d).is_some_and(|x| port == 0 || port > x.outputs) {
-                out.push(PatchProblem::PortOutOfRange { device: d, port, output: true, row });
+                out.push(PatchProblem::PortOutOfRange {
+                    device: d,
+                    port,
+                    output: true,
+                    row,
+                });
             }
         }
         if let Some((l, Some(ch))) = pa.output_line(o) {
@@ -763,7 +945,12 @@ pub fn check(p: &Project) -> Vec<PatchProblem> {
             }
             used.entry(l).or_default().insert((true, ch));
             if pa.link(l).is_some_and(|x| ch == 0 || ch > x.channels) {
-                out.push(PatchProblem::LineChannelOutOfRange { link: l, channel: ch, output: true, row });
+                out.push(PatchProblem::LineChannelOutOfRange {
+                    link: l,
+                    channel: ch,
+                    output: true,
+                    row,
+                });
             }
         }
         if o.device.is_none() && o.target.trim().is_empty() && !o.name.trim().is_empty() {
@@ -772,19 +959,33 @@ pub fn check(p: &Project) -> Vec<PatchProblem> {
     }
     for ((device, port, output), rows) in ports {
         if rows.len() > 1 {
-            out.push(PatchProblem::PortTwice { device, port, output, rows });
+            out.push(PatchProblem::PortTwice {
+                device,
+                port,
+                output,
+                rows,
+            });
         }
     }
     for ((device, channel), rows) in desk {
         if rows.len() > 1 {
-            out.push(PatchProblem::DeskChannelTwice { device, channel, rows });
+            out.push(PatchProblem::DeskChannelTwice {
+                device,
+                channel,
+                rows,
+            });
         }
     }
     for ((link, channel, output), rows) in line {
         // An analog multicore has separate send and return pairs; a
         // network line carries both ways too: one direction at a time.
         if rows.len() > 1 {
-            out.push(PatchProblem::LineChannelTwice { link, channel, output, rows });
+            out.push(PatchProblem::LineChannelTwice {
+                link,
+                channel,
+                output,
+                rows,
+            });
         }
     }
     for (link, chans) in used {
@@ -816,13 +1017,20 @@ pub fn pack_list(p: &Project) -> Vec<PackItem> {
     let mut mics: BTreeMap<String, u32> = BTreeMap::new();
     let mut di = 0;
     let connector = |d: Option<Id>| {
-        d.and_then(|x| pa.device(x)).map(|x| x.connector.label()).unwrap_or("XLR").to_string()
+        d.and_then(|x| pa.device(x))
+            .map(|x| x.connector.label())
+            .unwrap_or("XLR")
+            .to_string()
     };
     for i in &pa.inputs {
         if i.name.trim().is_empty() && i.source.trim().is_empty() && i.mic.trim().is_empty() {
             continue;
         }
-        let c = if i.cable.trim().is_empty() { connector(i.stagebox) } else { i.cable.trim().to_string() };
+        let c = if i.cable.trim().is_empty() {
+            connector(i.stagebox)
+        } else {
+            i.cable.trim().to_string()
+        };
         *cables.entry(c).or_default() += 1;
         if is_di(&i.mic) {
             di += 1;
@@ -839,7 +1047,11 @@ pub fn pack_list(p: &Project) -> Vec<PackItem> {
         if o.name.trim().is_empty() || o.dest == Destination::Iem {
             continue;
         }
-        let c = if o.cable.trim().is_empty() { connector(o.device) } else { o.cable.trim().to_string() };
+        let c = if o.cable.trim().is_empty() {
+            connector(o.device)
+        } else {
+            o.cable.trim().to_string()
+        };
         *cables.entry(c).or_default() += 1;
     }
     let mut out = Vec::new();
@@ -854,20 +1066,53 @@ pub fn pack_list(p: &Project) -> Vec<PackItem> {
             notes.push(l.length.clone());
         }
         let kind = l.kind.label();
-        let what = if l.name.to_ascii_lowercase().contains(&kind.to_ascii_lowercase()) { l.name.clone() } else { format!("{kind} {}", l.name) };
-        out.push(PackItem { group: "Lines", what, count: 1, notes: notes.join(", ") });
+        let what = if l
+            .name
+            .to_ascii_lowercase()
+            .contains(&kind.to_ascii_lowercase())
+        {
+            l.name.clone()
+        } else {
+            format!("{kind} {}", l.name)
+        };
+        out.push(PackItem {
+            group: "Lines",
+            what,
+            count: 1,
+            notes: notes.join(", "),
+        });
     }
     for (what, count) in cables {
-        out.push(PackItem { group: "Cables", what, count, notes: String::new() });
+        out.push(PackItem {
+            group: "Cables",
+            what,
+            count,
+            notes: String::new(),
+        });
     }
     if di > 0 {
-        out.push(PackItem { group: "DI boxes", what: "DI box".into(), count: di, notes: String::new() });
+        out.push(PackItem {
+            group: "DI boxes",
+            what: "DI box".into(),
+            count: di,
+            notes: String::new(),
+        });
     }
     for (what, count) in mics {
-        out.push(PackItem { group: "Mics", what, count, notes: String::new() });
+        out.push(PackItem {
+            group: "Mics",
+            what,
+            count,
+            notes: String::new(),
+        });
     }
     for (what, count) in stands {
-        out.push(PackItem { group: "Stands", what: what.into(), count, notes: String::new() });
+        out.push(PackItem {
+            group: "Stands",
+            what: what.into(),
+            count,
+            notes: String::new(),
+        });
     }
     out
 }
@@ -875,7 +1120,11 @@ pub fn pack_list(p: &Project) -> Vec<PackItem> {
 /// How many inputs and outputs of a device are in use.
 pub fn device_use(p: &Project, id: Id) -> (usize, usize) {
     let pa = &p.patch;
-    let ins = pa.inputs.iter().filter(|i| i.stagebox == Some(id) || i.feed(id).is_some()).count();
+    let ins = pa
+        .inputs
+        .iter()
+        .filter(|i| i.stagebox == Some(id) || i.feed(id).is_some())
+        .count();
     let outs = pa.outputs.iter().filter(|o| o.device == Some(id)).count();
     (ins, outs)
 }
@@ -883,8 +1132,16 @@ pub fn device_use(p: &Project, id: Id) -> (usize, usize) {
 /// How many channels of a line are in use (sends, returns).
 pub fn line_use(p: &Project, id: Id) -> (usize, usize) {
     let pa = &p.patch;
-    let ins = pa.inputs.iter().filter(|i| pa.input_line(i).is_some_and(|(l, _)| l == id)).count();
-    let outs = pa.outputs.iter().filter(|o| pa.output_line(o).is_some_and(|(l, _)| l == id)).count();
+    let ins = pa
+        .inputs
+        .iter()
+        .filter(|i| pa.input_line(i).is_some_and(|(l, _)| l == id))
+        .count();
+    let outs = pa
+        .outputs
+        .iter()
+        .filter(|o| pa.output_line(o).is_some_and(|(l, _)| l == id))
+        .count();
     (ins, outs)
 }
 
@@ -896,18 +1153,41 @@ mod tests {
     fn setup() -> Project {
         let mut p = Project::default();
         let stage = p.alloc_id();
-        p.locations.push(Location { id: stage, name: "Stage left".into(), ..Location::default() });
+        p.locations.push(Location {
+            id: stage,
+            name: "Stage left".into(),
+            ..Location::default()
+        });
         let dev = |p: &mut Project, name: &str, kind, ins, outs| {
             let id = p.alloc_id();
-            p.patch.devices.push(Device { id, name: name.into(), kind, location: Some(stage), inputs: ins, outputs: outs, ..Device::default() });
+            p.patch.devices.push(Device {
+                id,
+                name: name.into(),
+                kind,
+                location: Some(stage),
+                inputs: ins,
+                outputs: outs,
+                ..Device::default()
+            });
             id
         };
         let sb = dev(&mut p, "SB1", DeviceKind::Stagebox, 4, 2);
         let foh = dev(&mut p, "FOH", DeviceKind::Console, 8, 8);
         let mon = dev(&mut p, "MON", DeviceKind::Console, 8, 8);
         let id = p.alloc_id();
-        p.patch.links.push(Link { id, name: "MC1".into(), kind: LinkKind::Multicore, from: Some(sb), to: Some(foh), channels: 4, ..Link::default() });
-        for (k, (name, mic)) in [("Kick", "Beta 91"), ("Snare", "SM57"), ("Bass", "DI")].iter().enumerate() {
+        p.patch.links.push(Link {
+            id,
+            name: "MC1".into(),
+            kind: LinkKind::Multicore,
+            from: Some(sb),
+            to: Some(foh),
+            channels: 4,
+            ..Link::default()
+        });
+        for (k, (name, mic)) in [("Kick", "Beta 91"), ("Snare", "SM57"), ("Bass", "DI")]
+            .iter()
+            .enumerate()
+        {
             let id = p.alloc_id();
             let n = k as u32 + 1;
             p.patch.inputs.push(Input {
@@ -917,7 +1197,16 @@ mod tests {
                 mic: (*mic).into(),
                 stagebox: Some(sb),
                 port: Some(n),
-                feeds: vec![Feed { device: foh, channel: n }, Feed { device: mon, channel: n }],
+                feeds: vec![
+                    Feed {
+                        device: foh,
+                        channel: n,
+                    },
+                    Feed {
+                        device: mon,
+                        channel: n,
+                    },
+                ],
                 stand: if k == 1 { Stand::Clamp } else { Stand::None },
                 phantom: k == 0,
                 ..Input::default()
@@ -930,7 +1219,15 @@ mod tests {
     fn signal_path_with_a_split() {
         let p = setup();
         let path = input_path(&p, &p.patch.inputs[1]);
-        assert_eq!(path, ["Snare (SM57)", "SB1 in 2 (Stage left)", "MC1 ch 2", "FOH 2 / MON 2"]);
+        assert_eq!(
+            path,
+            [
+                "Snare (SM57)",
+                "SB1 in 2 (Stage left)",
+                "MC1 ch 2",
+                "FOH 2 / MON 2"
+            ]
+        );
         assert!(check(&p).is_empty(), "{:?}", check(&p));
     }
 
@@ -943,16 +1240,53 @@ mod tests {
         p.patch.inputs[2].set_feed(foh, Some(9));
         p.patch.inputs[0].phantom = false;
         let id = p.alloc_id();
-        p.patch.inputs.push(Input { id, no: 4, name: "Spare".into(), ..Input::default() });
+        p.patch.inputs.push(Input {
+            id,
+            no: 4,
+            name: "Spare".into(),
+            ..Input::default()
+        });
         let probs = check(&p);
         let msgs: Vec<String> = probs.iter().map(|x| x.message(&p)).collect();
-        assert!(probs.iter().any(|x| matches!(x, PatchProblem::PortTwice { port: 1, .. })), "{msgs:#?}");
+        assert!(
+            probs
+                .iter()
+                .any(|x| matches!(x, PatchProblem::PortTwice { port: 1, .. })),
+            "{msgs:#?}"
+        );
         // The multicore channel follows the port: no second message.
-        assert!(!probs.iter().any(|x| matches!(x, PatchProblem::LineChannelTwice { .. })), "{msgs:#?}");
-        assert!(probs.iter().any(|x| matches!(x, PatchProblem::DeskChannelOutOfRange { channel: 9, .. })), "{msgs:#?}");
-        assert!(probs.iter().any(|x| matches!(x, PatchProblem::NoPhantom { row: 0 })), "{msgs:#?}");
-        assert!(probs.iter().any(|x| matches!(x, PatchProblem::NoTarget { row: 3, output: false })), "{msgs:#?}");
-        assert!(msgs.iter().any(|m| m.contains("FOH has only 8 channels")), "{msgs:#?}");
+        assert!(
+            !probs
+                .iter()
+                .any(|x| matches!(x, PatchProblem::LineChannelTwice { .. })),
+            "{msgs:#?}"
+        );
+        assert!(
+            probs
+                .iter()
+                .any(|x| matches!(x, PatchProblem::DeskChannelOutOfRange { channel: 9, .. })),
+            "{msgs:#?}"
+        );
+        assert!(
+            probs
+                .iter()
+                .any(|x| matches!(x, PatchProblem::NoPhantom { row: 0 })),
+            "{msgs:#?}"
+        );
+        assert!(
+            probs.iter().any(|x| matches!(
+                x,
+                PatchProblem::NoTarget {
+                    row: 3,
+                    output: false
+                }
+            )),
+            "{msgs:#?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("FOH has only 8 channels")),
+            "{msgs:#?}"
+        );
     }
 
     #[test]
@@ -960,7 +1294,12 @@ mod tests {
         let mut p = setup();
         p.patch.links[0].channels = 2;
         let probs = check(&p);
-        assert!(probs.iter().any(|x| matches!(x, PatchProblem::LineFull { used: 3, .. })), "{probs:?}");
+        assert!(
+            probs
+                .iter()
+                .any(|x| matches!(x, PatchProblem::LineFull { used: 3, .. })),
+            "{probs:?}"
+        );
     }
 
     #[test]

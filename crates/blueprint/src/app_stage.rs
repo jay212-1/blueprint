@@ -7,7 +7,9 @@ use crate::app_setlist::parsed_field;
 use crate::theme;
 use bp_core::model::{Id, Project};
 use bp_core::plans::PlanKind;
-use bp_core::stage::{parse_channels, plot_shapes, snap, Fill, Shape, StageItem, StagePlot, Symbol};
+use bp_core::stage::{
+    parse_channels, plot_shapes, snap, Fill, Shape, StageItem, StagePlot, Symbol,
+};
 use egui::{Color32, Key, Pos2, RichText, Sense, Stroke};
 
 /// Selection and dragging on the stage plot.
@@ -33,7 +35,9 @@ fn fill_color(fill: Fill, tint: &str) -> Option<Color32> {
         Fill::Accent => theme::ACCENT,
     };
     match theme::color(tint) {
-        Some(t) if fill != Fill::Accent => Some(mix(base, t, if fill == Fill::Dark { 0.55 } else { 0.4 })),
+        Some(t) if fill != Fill::Accent => {
+            Some(mix(base, t, if fill == Fill::Dark { 0.55 } else { 0.4 }))
+        }
         _ => Some(base),
     }
 }
@@ -71,7 +75,11 @@ impl App {
             Some(PlanKind::StagePlot(s)) => s.clone(),
             _ => return,
         };
-        let selected = self.stage.selected.filter(|(p, i)| *p == plan && s.items.iter().any(|x| x.id == *i)).map(|x| x.1);
+        let selected = self
+            .stage
+            .selected
+            .filter(|(p, i)| *p == plan && s.items.iter().any(|x| x.id == *i))
+            .map(|x| x.1);
 
         // Scale to fit the width and the height left.
         let margin = 26.0;
@@ -79,13 +87,25 @@ impl App {
         // Leave room for the items table below.
         let high = (ui.available_height() - 300.0).clamp(200.0, 520.0);
         let scale = (avail / s.width as f32).min(high / s.depth as f32).max(8.0);
-        let size = egui::vec2(s.width as f32 * scale + 2.0 * margin, s.depth as f32 * scale + 2.0 * margin);
+        let size = egui::vec2(
+            s.width as f32 * scale + 2.0 * margin,
+            s.depth as f32 * scale + 2.0 * margin,
+        );
         let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
         let origin = resp.rect.min + egui::vec2(margin, margin);
-        let to_screen = |x: f64, y: f64| Pos2::new(origin.x + x as f32 * scale, origin.y + y as f32 * scale);
-        let to_stage = |p: Pos2| (((p.x - origin.x) / scale) as f64, ((p.y - origin.y) / scale) as f64);
+        let to_screen =
+            |x: f64, y: f64| Pos2::new(origin.x + x as f32 * scale, origin.y + y as f32 * scale);
+        let to_stage = |p: Pos2| {
+            (
+                ((p.x - origin.x) / scale) as f64,
+                ((p.y - origin.y) / scale) as f64,
+            )
+        };
         self.stage.view = Some((origin, scale));
-        let stage = egui::Rect::from_min_size(origin, egui::vec2(s.width as f32 * scale, s.depth as f32 * scale));
+        let stage = egui::Rect::from_min_size(
+            origin,
+            egui::vec2(s.width as f32 * scale, s.depth as f32 * scale),
+        );
 
         painter.rect_filled(stage, 2.0, PAPER);
         if s.show_grid && s.grid > 0.0 && s.grid * scale as f64 >= 6.0 {
@@ -114,7 +134,12 @@ impl App {
         painter.text(
             Pos2::new(stage.min.x, stage.min.y - 12.0),
             egui::Align2::LEFT_CENTER,
-            format!("{} x {} m, grid {} m", fmt(s.width), fmt(s.depth), fmt(s.grid)),
+            format!(
+                "{} x {} m, grid {} m",
+                fmt(s.width),
+                fmt(s.depth),
+                fmt(s.grid)
+            ),
             egui::FontId::proportional(11.0),
             theme::MUTED,
         );
@@ -127,12 +152,27 @@ impl App {
                     let f = fill_color(fill, &tint).unwrap_or(Color32::TRANSPARENT);
                     painter.add(egui::Shape::convex_polygon(pts, f, ink));
                 }
-                Shape::Circle { x, y, r, fill, tint } => {
+                Shape::Circle {
+                    x,
+                    y,
+                    r,
+                    fill,
+                    tint,
+                } => {
                     let c = to_screen(x, y);
                     let r = r as f32 * scale;
                     match fill_color(fill, &tint) {
                         Some(f) => {
-                            painter.circle(c, r, f, if fill == Fill::Accent { Stroke::NONE } else { ink });
+                            painter.circle(
+                                c,
+                                r,
+                                f,
+                                if fill == Fill::Accent {
+                                    Stroke::NONE
+                                } else {
+                                    ink
+                                },
+                            );
                         }
                         None => {
                             painter.circle_stroke(c, r, ink);
@@ -143,18 +183,47 @@ impl App {
                     let pts: Vec<Pos2> = points.iter().map(|(x, y)| to_screen(*x, *y)).collect();
                     painter.add(egui::Shape::line(pts, ink));
                 }
-                Shape::Text { x, y, text, size, bold, light } => {
+                Shape::Text {
+                    x,
+                    y,
+                    text,
+                    size,
+                    bold,
+                    light,
+                } => {
                     let px = (size as f32 * scale).clamp(7.0, 22.0);
-                    let font = if bold { egui::FontId::new(px, egui::FontFamily::Proportional) } else { egui::FontId::proportional(px) };
+                    let font = if bold {
+                        egui::FontId::new(px, egui::FontFamily::Proportional)
+                    } else {
+                        egui::FontId::proportional(px)
+                    };
                     let color = if light { Color32::WHITE } else { INK };
-                    painter.text(to_screen(x, y), egui::Align2::CENTER_CENTER, text, font, color);
+                    painter.text(
+                        to_screen(x, y),
+                        egui::Align2::CENTER_CENTER,
+                        text,
+                        font,
+                        color,
+                    );
                 }
             }
         }
         if let Some(item) = selected.and_then(|id| s.items.iter().find(|i| i.id == id)) {
-            let r = egui::Rect::from_center_size(to_screen(item.x, item.y), egui::vec2(item.w as f32, item.d as f32) * scale);
-            let r = if (item.rot / 90.0).round() as i64 % 2 != 0 { egui::Rect::from_center_size(r.center(), egui::vec2(r.height(), r.width())) } else { r };
-            painter.rect_stroke(r.expand(4.0), 3.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
+            let r = egui::Rect::from_center_size(
+                to_screen(item.x, item.y),
+                egui::vec2(item.w as f32, item.d as f32) * scale,
+            );
+            let r = if (item.rot / 90.0).round() as i64 % 2 != 0 {
+                egui::Rect::from_center_size(r.center(), egui::vec2(r.height(), r.width()))
+            } else {
+                r
+            };
+            painter.rect_stroke(
+                r.expand(4.0),
+                3.0,
+                Stroke::new(2.0, theme::ACCENT),
+                egui::StrokeKind::Outside,
+            );
         }
 
         // Picking: the topmost item under the pointer.
@@ -192,7 +261,9 @@ impl App {
             if resp.drag_stopped() {
                 let g = s.grid;
                 doc.edit(&format!("stage:{plan}:{id}:move"), |p| {
-                    if let Some(i) = plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id)) {
+                    if let Some(i) =
+                        plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id))
+                    {
                         i.x = snap(i.x, g);
                         i.y = snap(i.y, g);
                     }
@@ -213,12 +284,21 @@ impl App {
             ui.memory_mut(|m| {
                 m.set_focus_lock_filter(
                     resp.id,
-                    egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true },
+                    egui::EventFilter {
+                        tab: false,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
                 )
             });
             let (mut dx, mut dy, mut turn) = (0.0, 0.0, 0.0);
             ui.input(|i| {
-                let step = if i.modifiers.shift { s.grid * 4.0 } else { s.grid.max(0.05) };
+                let step = if i.modifiers.shift {
+                    s.grid * 4.0
+                } else {
+                    s.grid.max(0.05)
+                };
                 if i.key_pressed(Key::ArrowLeft) {
                     dx -= step;
                 }
@@ -241,7 +321,9 @@ impl App {
             });
             if dx != 0.0 || dy != 0.0 || turn != 0.0 {
                 doc.edit(&format!("stage:{plan}:{id}:nudge"), |p| {
-                    if let Some(i) = plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id)) {
+                    if let Some(i) =
+                        plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id))
+                    {
                         i.x += dx;
                         i.y += dy;
                         i.rot = (i.rot + turn).rem_euclid(360.0);
@@ -256,7 +338,10 @@ impl App {
         );
 
         // The selected item.
-        if let Some(item) = selected.and_then(|id| s.items.iter().find(|i| i.id == id)).cloned() {
+        if let Some(item) = selected
+            .and_then(|id| s.items.iter().find(|i| i.id == id))
+            .cloned()
+        {
             self.stage_properties(ui, plan, &project, &item, remove);
         }
         ui.add_space(8.0);
@@ -271,7 +356,11 @@ impl App {
             if let Some(s) = plot_of(p, plan) {
                 // Not right on top of another new one.
                 let mut item = StageItem::new(id, sym, x, y);
-                while s.items.iter().any(|i| (i.x - item.x).abs() < 1e-6 && (i.y - item.y).abs() < 1e-6) {
+                while s
+                    .items
+                    .iter()
+                    .any(|i| (i.x - item.x).abs() < 1e-6 && (i.y - item.y).abs() < 1e-6)
+                {
                     item.x += s.grid.max(0.25);
                     item.y += s.grid.max(0.25);
                 }
@@ -283,61 +372,97 @@ impl App {
         self.stage.selected = Some((plan, id));
     }
 
-    fn stage_properties(&mut self, ui: &mut egui::Ui, plan: Id, project: &Project, item: &StageItem, remove_key: bool) {
+    fn stage_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        plan: Id,
+        project: &Project,
+        item: &StageItem,
+        remove_key: bool,
+    ) {
         let Some(doc) = self.doc.as_mut() else { return };
         let mut error = None;
         let mut remove = remove_key;
         let mut duplicate = false;
         let mut turn = 0.0;
-        egui::Frame::new().fill(theme::CARD).corner_radius(6.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(item.symbol.label()).strong());
-                ui.label(RichText::new("Label").color(theme::MUTED));
-                if let Some(v) = parsed_field(ui, ("stage_label", item.id), &item.label, "shown on the plot") {
-                    doc.edit(&format!("stage:{plan}:{}:label", item.id), |p| {
-                        if let Some(i) = plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == item.id)) {
-                            i.label = v.trim().to_string();
-                        }
-                    });
-                }
-                if item.symbol.takes_inputs() || !item.inputs.is_empty() {
-                    ui.label(RichText::new("Inputs").color(theme::MUTED));
-                    let shown = bp_core::stage::channels(project, item);
-                    ui.scope(|ui| {
-                        ui.set_max_width(110.0);
-                        if let Some(v) = parsed_field(ui, ("stage_inputs", item.id), &shown, "ch, e.g. 3, 4") {
-                            match parse_channels(project, &v) {
-                                Ok(ids) => {
-                                    doc.edit(&format!("stage:{plan}:{}:inputs", item.id), |p| {
-                                        if let Some(i) = plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == item.id)) {
-                                            i.inputs = ids;
-                                        }
-                                    });
-                                }
-                                Err(e) => error = Some(format!("Inputs: {e}")),
+        egui::Frame::new()
+            .fill(theme::CARD)
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(item.symbol.label()).strong());
+                    ui.label(RichText::new("Label").color(theme::MUTED));
+                    if let Some(v) = parsed_field(
+                        ui,
+                        ("stage_label", item.id),
+                        &item.label,
+                        "shown on the plot",
+                    ) {
+                        doc.edit(&format!("stage:{plan}:{}:label", item.id), |p| {
+                            if let Some(i) = plot_of(p, plan)
+                                .and_then(|s| s.items.iter_mut().find(|i| i.id == item.id))
+                            {
+                                i.label = v.trim().to_string();
                             }
-                        }
-                    });
-                }
-                ui.label(RichText::new(format!("at {} / {} m, {} deg", fmt(item.x), fmt(item.y), fmt(item.rot))).small().color(theme::MUTED));
-                if ui.small_button("Turn left").clicked() {
-                    turn = -90.0;
-                }
-                if ui.small_button("Turn right").clicked() {
-                    turn = 90.0;
-                }
-                if ui.small_button("Duplicate").clicked() {
-                    duplicate = true;
-                }
-                if ui.small_button("Remove").clicked() {
-                    remove = true;
-                }
+                        });
+                    }
+                    if item.symbol.takes_inputs() || !item.inputs.is_empty() {
+                        ui.label(RichText::new("Inputs").color(theme::MUTED));
+                        let shown = bp_core::stage::channels(project, item);
+                        ui.scope(|ui| {
+                            ui.set_max_width(110.0);
+                            if let Some(v) =
+                                parsed_field(ui, ("stage_inputs", item.id), &shown, "ch, e.g. 3, 4")
+                            {
+                                match parse_channels(project, &v) {
+                                    Ok(ids) => {
+                                        doc.edit(
+                                            &format!("stage:{plan}:{}:inputs", item.id),
+                                            |p| {
+                                                if let Some(i) = plot_of(p, plan).and_then(|s| {
+                                                    s.items.iter_mut().find(|i| i.id == item.id)
+                                                }) {
+                                                    i.inputs = ids;
+                                                }
+                                            },
+                                        );
+                                    }
+                                    Err(e) => error = Some(format!("Inputs: {e}")),
+                                }
+                            }
+                        });
+                    }
+                    ui.label(
+                        RichText::new(format!(
+                            "at {} / {} m, {} deg",
+                            fmt(item.x),
+                            fmt(item.y),
+                            fmt(item.rot)
+                        ))
+                        .small()
+                        .color(theme::MUTED),
+                    );
+                    if ui.small_button("Turn left").clicked() {
+                        turn = -90.0;
+                    }
+                    if ui.small_button("Turn right").clicked() {
+                        turn = 90.0;
+                    }
+                    if ui.small_button("Duplicate").clicked() {
+                        duplicate = true;
+                    }
+                    if ui.small_button("Remove").clicked() {
+                        remove = true;
+                    }
+                });
             });
-        });
         let id = item.id;
         if turn != 0.0 {
             doc.edit(&format!("stage:{plan}:{id}:nudge"), |p| {
-                if let Some(i) = plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id)) {
+                if let Some(i) =
+                    plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id))
+                {
                     i.rot = (i.rot + turn).rem_euclid(360.0);
                 }
             });

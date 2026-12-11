@@ -39,10 +39,18 @@ impl App {
         }
         let mut act = None;
         ui.horizontal(|ui| {
-            ui.heading(if plan.name.trim().is_empty() { t.label() } else { plan.name.as_str() });
+            ui.heading(if plan.name.trim().is_empty() {
+                t.label()
+            } else {
+                plan.name.as_str()
+            });
             ui.label(RichText::new(t.label()).small().color(theme::MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Delete plan").on_hover_text("Cmd/Ctrl+Z brings it back").clicked() {
+                if ui
+                    .button("Delete plan")
+                    .on_hover_text("Cmd/Ctrl+Z brings it back")
+                    .clicked()
+                {
                     act = Some(Act::Delete);
                 }
                 if ui.button("Duplicate").clicked() {
@@ -61,7 +69,10 @@ impl App {
                 doc.edit("plan:delete", |p| p.plans.retain(|x| x.id != id));
                 doc.seal();
                 self.page = Page::Production;
-                self.notify("Plan deleted. Undo (Cmd/Ctrl+Z) brings it back.".into(), false);
+                self.notify(
+                    "Plan deleted. Undo (Cmd/Ctrl+Z) brings it back.".into(),
+                    false,
+                );
                 return;
             }
             Some(Act::Duplicate) => {
@@ -89,7 +100,11 @@ impl App {
                 let mut name = plan.name.clone();
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Name").color(theme::MUTED));
-                    ui.add(egui::TextEdit::singleline(&mut name).desired_width(300.0).id_salt(("plan_name", id)));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut name)
+                            .desired_width(300.0)
+                            .id_salt(("plan_name", id)),
+                    );
                 });
                 if name != plan.name {
                     doc.edit(&format!("plan:{id}:name"), |p| {
@@ -99,7 +114,13 @@ impl App {
                     });
                 }
                 let mut notes = plan.notes.clone();
-                ui.add(egui::TextEdit::multiline(&mut notes).desired_rows(2).desired_width(600.0).hint_text("Notes (printed under the plan)").id_salt(("plan_notes", id)));
+                ui.add(
+                    egui::TextEdit::multiline(&mut notes)
+                        .desired_rows(2)
+                        .desired_width(600.0)
+                        .hint_text("Notes (printed under the plan)")
+                        .id_salt(("plan_notes", id)),
+                );
                 if notes != plan.notes {
                     doc.edit(&format!("plan:{id}:notes"), |p| {
                         if let Some(x) = p.plan_mut(id) {
@@ -115,10 +136,16 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Date").color(theme::MUTED));
                     let mut date = r.date.clone();
-                    ui.add(egui::TextEdit::singleline(&mut date).desired_width(200.0).id_salt(("run_date", id)));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut date)
+                            .desired_width(200.0)
+                            .id_salt(("run_date", id)),
+                    );
                     if date != r.date {
                         doc.edit(&format!("plan:{id}:date"), |p| {
-                            if let Some(PlanKind::RunOfShow(r)) = p.plan_mut(id).map(|x| &mut x.kind) {
+                            if let Some(PlanKind::RunOfShow(r)) =
+                                p.plan_mut(id).map(|x| &mut x.kind)
+                            {
                                 r.date = date;
                             }
                         });
@@ -127,13 +154,29 @@ impl App {
                     let first = times.iter().find_map(|t| t.0);
                     let last = times.iter().rev().find_map(|t| t.1);
                     if let (Some(a), Some(b)) = (first, last) {
-                        ui.label(RichText::new(format!("{} to {} · {} rows", format_clock(a), format_clock(b), r.rows.len())).color(theme::MUTED));
+                        ui.label(
+                            RichText::new(format!(
+                                "{} to {} · {} rows",
+                                format_clock(a),
+                                format_clock(b),
+                                r.rows.len()
+                            ))
+                            .color(theme::MUTED),
+                        );
                     }
                 });
-                ui.label(RichText::new("A row without a start time follows the row above.").small().color(theme::MUTED));
+                ui.label(
+                    RichText::new("A row without a start time follows the row above.")
+                        .small()
+                        .color(theme::MUTED),
+                );
             }
             PlanKind::Contacts(_) => {
-                if ui.button("Add the cast").on_hover_text("Everyone from the cast who is not on the list yet").clicked() {
+                if ui
+                    .button("Add the cast")
+                    .on_hover_text("Everyone from the cast who is not on the list yet")
+                    .clicked()
+                {
                     doc.seal();
                     let n = doc.edit(&format!("plan:{id}:cast"), |p| add_cast(p, id));
                     doc.seal();
@@ -152,9 +195,13 @@ impl App {
                 });
                 if count {
                     doc.seal();
-                    let (a, c, r) = doc.edit(&format!("plan:{id}:count"), |p| refresh_packlist(p, id));
+                    let (a, c, r) =
+                        doc.edit(&format!("plan:{id}:count"), |p| refresh_packlist(p, id));
                     doc.seal();
-                    self.notify(format!("Counted: {a} new, {c} changed, {r} removed."), false);
+                    self.notify(
+                        format!("Counted: {a} new, {c} changed, {r} removed."),
+                        false,
+                    );
                 }
             }
             PlanKind::StagePlot(s) => {
@@ -167,7 +214,12 @@ impl App {
 
         // The plan's tables (two of them: tabs).
         let parts = Part::of(&plan.kind);
-        let mut part = self.plan_part.get(&id).copied().filter(|p| parts.contains(p)).unwrap_or(parts[0]);
+        let mut part = self
+            .plan_part
+            .get(&id)
+            .copied()
+            .filter(|p| parts.contains(p))
+            .unwrap_or(parts[0]);
         if parts.len() > 1 {
             ui.horizontal(|ui| {
                 for p in parts {
@@ -191,7 +243,11 @@ impl App {
         let Some(doc) = self.doc.as_mut() else { return };
         let mut error = None;
         ui.horizontal_wrapped(|ui| {
-            let mut num = |ui: &mut egui::Ui, key: &str, label: &str, v: f64, set: fn(&mut bp_core::stage::StagePlot, f64)| {
+            let mut num = |ui: &mut egui::Ui,
+                           key: &str,
+                           label: &str,
+                           v: f64,
+                           set: fn(&mut bp_core::stage::StagePlot, f64)| {
                 ui.label(RichText::new(label).color(theme::MUTED));
                 let shown = format_number(v);
                 ui.scope(|ui| {
@@ -200,17 +256,23 @@ impl App {
                         match parse_number(&t).filter(|x| *x > 0.0 && *x < 500.0) {
                             Some(x) => {
                                 doc.edit(&format!("plan:{id}:{key}"), |p| {
-                                    if let Some(PlanKind::StagePlot(s)) = p.plan_mut(id).map(|x| &mut x.kind) {
+                                    if let Some(PlanKind::StagePlot(s)) =
+                                        p.plan_mut(id).map(|x| &mut x.kind)
+                                    {
                                         set(s, x);
                                     }
                                 });
                             }
-                            None => error = Some(format!("\"{}\" is not a size in metres", t.trim())),
+                            None => {
+                                error = Some(format!("\"{}\" is not a size in metres", t.trim()))
+                            }
                         }
                     }
                 });
             };
-            num(ui, "stage_w", "Stage width (m)", s.width, |s, v| s.width = v);
+            num(ui, "stage_w", "Stage width (m)", s.width, |s, v| {
+                s.width = v
+            });
             num(ui, "stage_d", "Depth (m)", s.depth, |s, v| s.depth = v);
             num(ui, "stage_g", "Grid (m)", s.grid, |s, v| s.grid = v);
             let mut g = s.show_grid;
@@ -223,7 +285,11 @@ impl App {
             }
             ui.label(RichText::new("Front").color(theme::MUTED));
             let mut f = s.front.clone();
-            ui.add(egui::TextEdit::singleline(&mut f).desired_width(120.0).id_salt(("stage_front", id)));
+            ui.add(
+                egui::TextEdit::singleline(&mut f)
+                    .desired_width(120.0)
+                    .id_salt(("stage_front", id)),
+            );
             if f != s.front {
                 doc.edit(&format!("plan:{id}:front"), |p| {
                     if let Some(PlanKind::StagePlot(s)) = p.plan_mut(id).map(|x| &mut x.kind) {
