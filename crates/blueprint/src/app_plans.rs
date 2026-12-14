@@ -228,7 +228,7 @@ impl App {
             });
             self.plan_part.insert(id, part);
         }
-        ui.label(RichText::new(TABLE_HELP).small().color(theme::MUTED));
+        theme::help_mark(ui, TABLE_HELP);
         ui.add_space(4.0);
         let hint = match part {
             Part::IcPeople => "No one yet. First add the channels (tab \"Channels\"), then the people: type Talk or Listen under each channel.",

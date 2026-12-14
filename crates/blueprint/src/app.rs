@@ -12,7 +12,7 @@ use bp_core::model::Project;
 use bp_core::patch_grid::PatchSheet;
 use bp_core::project;
 use bp_core::sheet::Sheet;
-use egui::{Color32, Key, KeyboardShortcut, Modifiers, RichText, ViewportCommand};
+use egui::{Key, KeyboardShortcut, Modifiers, RichText, ViewportCommand};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -489,9 +489,8 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("Blueprint")
-                    .strong()
                     .color(theme::BRAND)
-                    .size(16.0),
+                    .size(crate::ui_kit::ts::TITLE),
             );
             ui.separator();
             ui.menu_button("File", |ui| self.file_menu(ui));
@@ -499,7 +498,7 @@ impl App {
                 Some(d) => (d.title(), d.dirty, d.can_undo(), d.can_redo()),
                 None => return,
             };
-            ui.label(RichText::new(title).strong().size(15.0));
+            ui.label(RichText::new(title).color(crate::ui_kit::c::TEXT_STRONG));
             if dirty {
                 ui.label(RichText::new("unsaved").small().color(theme::WARN));
             }
@@ -614,18 +613,18 @@ impl App {
                 self.page = page;
             }
         };
-        section(ui, "PRODUCTION");
+        section(ui, "Production");
         item(ui, Page::Production, "Production".into());
-        section(ui, "MASTER DATA");
+        section(ui, "Master data");
         for s in Sheet::ALL {
             let n = self.doc.as_ref().map(|d| s.len(&d.project)).unwrap_or(0);
             item(ui, Page::Sheet(s), format!("{}  ({n})", s.title()));
         }
-        section(ui, "MIC PLAN");
+        section(ui, "Mic plan");
         for s in MicSheet::ALL {
             item(ui, Page::Mic(s), s.title().to_string());
         }
-        section(ui, "PATCH");
+        section(ui, "Patch");
         for s in PatchSheet::ALL {
             item(ui, Page::Patch(s), s.title().to_string());
         }
@@ -658,7 +657,7 @@ impl App {
         {
             self.page = Page::Print;
         }
-        section(ui, "SETLISTS");
+        section(ui, "Setlists");
         let lists: Vec<(Id, String)> = self
             .doc
             .as_ref()
@@ -700,7 +699,7 @@ impl App {
         {
             self.new_setlist();
         }
-        section(ui, "MORE PLANS");
+        section(ui, "More plans");
         let plans: Vec<(Id, String)> = self
             .doc
             .as_ref()
@@ -839,7 +838,7 @@ impl App {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(if error {
-                        Color32::from_rgb(80, 22, 22)
+                        crate::ui_kit::c::dim(theme::ERROR)
                     } else {
                         theme::CARD
                     })
@@ -847,8 +846,8 @@ impl App {
                         1.0,
                         if error { theme::ERROR } else { theme::LINE },
                     ))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(14, 8))
+                    .corner_radius(crate::ui_kit::r::M)
+                    .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
                         ui.set_max_width(640.0);
                         ui.label(text);

@@ -139,7 +139,7 @@ impl App {
         egui::Frame::new()
             .fill(theme::CARD)
             .stroke(egui::Stroke::new(1.0, theme::ACCENT))
-            .corner_radius(6.0)
+            .corner_radius(crate::ui_kit::r::M)
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {

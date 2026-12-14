@@ -810,3 +810,96 @@ fn production_pack_and_exchange_file() {
     shot(&mut h, "production-exchange");
     assert!(h.query_by_label("Export exchange file…").is_some());
 }
+
+/// What the screen reader sees: text, its rectangle in points, whether it is a label.
+fn drawn(h: &Harness<'static, App>, scale: f32) -> Vec<(String, egui::Rect, bool)> {
+    use egui_kittest::kittest::NodeT;
+    let mut out = Vec::new();
+    for node in h.root().children_recursive() {
+        let n = node.accesskit_node();
+        let Some(b) = n.bounding_box() else { continue };
+        let text = n
+            .label()
+            .or_else(|| n.value())
+            .unwrap_or_default()
+            .to_string();
+        if text.is_empty() {
+            continue;
+        }
+        let rect = egui::Rect::from_min_max(
+            egui::pos2(b.x0 as f32 / scale, b.y0 as f32 / scale),
+            egui::pos2(b.x1 as f32 / scale, b.y1 as f32 / scale),
+        );
+        out.push((text, rect, format!("{:?}", n.role()) == "Label"));
+    }
+    out
+}
+
+/// The start page and the demo's pages at the minimum size, 1280×720, 1920×1080 and 2560×1440,
+/// each at 100, 150 and 200 % display scaling: nothing cut off at the sides, no texts on each other.
+#[test]
+fn every_size_and_scaling_fits() {
+    config();
+    let mut problems = Vec::new();
+    for (w, h) in [
+        (blueprint::MIN_SIZE[0], blueprint::MIN_SIZE[1]),
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (2560.0, 1440.0),
+    ] {
+        for scale in [1.0f32, 1.5, 2.0] {
+            let size = [
+                (w / scale).max(blueprint::MIN_SIZE[0]),
+                (h / scale).max(blueprint::MIN_SIZE[1]),
+            ];
+            let mut app = App::new(&egui::Context::default(), None);
+            app.dialogs = false;
+            app.untitled_recovery = None;
+            app.start.location = tempfile::tempdir().unwrap().keep();
+            let mut b = Harness::builder()
+                .with_size(egui::vec2(size[0], size[1]))
+                .with_pixels_per_point(scale);
+            if std::env::var_os("BLUEPRINT_SHOTS").is_some() {
+                b = b.wgpu();
+            }
+            let mut harness = b.build_ui_state(
+                |ui, app: &mut App| {
+                    app.logic(ui.ctx());
+                    app.ui_root(ui);
+                },
+                app,
+            );
+            settle(&mut harness);
+            let window = harness.ctx.content_rect();
+            let name = format!("size-{}x{}@{scale}", size[0] as u32, size[1] as u32);
+            let mut check = |h: &mut Harness<'static, App>, page: &str| {
+                let items = drawn(h, scale);
+                assert!(items.len() > 5, "{page}: only {} texts seen", items.len());
+                // Spreadsheets scroll sideways (with a scroll bar): there only overlaps count.
+                let sideways = matches!(page, "mic-plot" | "mic-tracks" | "sheet");
+                for p in blueprint::ui_kit::layout_problems(window, &items) {
+                    if !(sideways && p.contains("cut off at the side")) {
+                        problems.push(format!("{name} {page}: {p}"));
+                    }
+                }
+                shot(h, &format!("{name}-{page}"));
+            };
+            check(&mut harness, "start");
+            demo(&mut harness);
+            check(&mut harness, "mic-plot");
+            let pages = [
+                (Page::Mic(MicSheet::Tracks), "mic-tracks"),
+                (Page::Sheet(Sheet::ALL[0]), "sheet"),
+                (Page::Production, "production"),
+                (Page::Checks, "checks"),
+                (Page::Print, "print"),
+            ];
+            for (page, label) in pages {
+                harness.state_mut().page = page;
+                settle(&mut harness);
+                check(&mut harness, label);
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

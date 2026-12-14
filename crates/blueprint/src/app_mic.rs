@@ -29,7 +29,7 @@ impl App {
     pub(crate) fn mic_page(&mut self, ui: &mut egui::Ui, sheet: MicSheet) {
         let view = self.mic_view();
         ui.heading(sheet.title());
-        ui.label(RichText::new(sheet.help()).small().color(theme::MUTED));
+        theme::help_mark(ui, sheet.help());
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             if matches!(

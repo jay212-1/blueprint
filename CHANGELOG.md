@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0
+
+- Calmer window on the Showtime Suite's shared design tokens (`ui_kit.rs`, the same file in every suite
+  app): one set of surfaces, text greys and status colours with WCAG AA contrast, 4/8 px spacing, five
+  text sizes, small radii. Nothing under 12 px any more.
+- Sidebar groups and other labels are written normally ("Master data", "Mic plan") instead of small
+  spaced capitals.
+- The how-to lines under table titles moved behind a "?" (rest the pointer on it).
+- Table cells that do not fit end in "…"; the pointer on the cell shows the whole text.
+- The window opens where it was closed, at its last size (not on a monitor that is gone).
+- With the keyboard (Tab) the focused control gets a visible ring; animations follow the system's
+  "reduce motion".
+- New UI test: start page and the demo's pages at the minimum size, 1280×720, 1920×1080 and 2560×1440,
+  each at 100, 150 and 200 % scaling – nothing cut off at the sides (spreadsheets scroll sideways), no
+  texts on each other. Printing and PDFs are unchanged.
+
 ## 1.0.2
 
 - **Fix:** a mistyped desk channel (e.g. 1000000) made printing the labels use up all memory and hang Blueprint. Label strips stop at channel 512; channels beyond the desk are still reported by the patch check.

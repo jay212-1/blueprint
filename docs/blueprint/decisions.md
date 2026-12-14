@@ -52,3 +52,4 @@
 - 2026-11-21: Geräte haben eine optionale Adresse (IP oder Hostname, Spalte „Address“ am Ende der Gerätetabelle). Die Austauschdatei bekommt `devices` (Name, Art, Location, Modell, Adresse, Notizen), Version bleibt 1. Für den Inventar-Import in Pulse, abgestimmt mit Jan.
 - 2026-12-09: Austauschdatei bekommt `songs` und `setlists` (für Maestro); bleibt Version 1, Setlisten verweisen über den Titel auf Songs.
 - Zahlen aus Projektdateien, die Speicher oder Schleifen bestimmen, werden beim Laden bzw. Drucken begrenzt (DCAs 1–96, Etiketten bis Kanal 512).
+- 2026-12-14: Blueprint nutzt das gemeinsame Design-System der Suite (`ui_kit.rs`, identische Kopie in jeder App); Bedienhinweise der Tabellen stehen hinter einem „?“-Tooltip, Tabellenzellen kürzen mit „…“. Druck/PDF bleiben unverändert.

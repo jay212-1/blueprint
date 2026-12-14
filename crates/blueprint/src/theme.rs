@@ -2,21 +2,51 @@
 //! dark, with the same meaning colours everywhere (green = good, blue =
 //! active/selected, amber = attention, red = error).
 
-use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
+use crate::ui_kit::{self, c};
+use egui::{Color32, RichText};
 
-pub const BG: Color32 = Color32::from_rgb(12, 14, 17);
-pub const PANEL: Color32 = Color32::from_rgb(17, 19, 24);
-pub const CARD: Color32 = Color32::from_rgb(24, 27, 34);
-pub const LINE: Color32 = Color32::from_rgb(44, 48, 58);
-pub const TEXT: Color32 = Color32::from_rgb(232, 235, 239);
-pub const MUTED: Color32 = Color32::from_rgb(140, 146, 160);
-pub const OK: Color32 = Color32::from_rgb(34, 197, 94);
-pub const ACCENT: Color32 = Color32::from_rgb(59, 130, 246);
-pub const ACCENT_BG: Color32 = Color32::from_rgb(23, 42, 82);
-pub const WARN: Color32 = Color32::from_rgb(250, 204, 21);
-pub const ERROR: Color32 = Color32::from_rgb(239, 68, 68);
+// The suite's tokens under the names Blueprint uses (see `ui_kit`).
+pub const BG: Color32 = c::BG0;
+pub const PANEL: Color32 = c::BG1;
+pub const CARD: Color32 = c::BG2;
+pub const LINE: Color32 = c::LINE;
+pub const TEXT: Color32 = c::TEXT;
+pub const MUTED: Color32 = c::TEXT2;
+pub const OK: Color32 = c::OK;
+pub const ACCENT: Color32 = c::ACTIVE;
+pub const ACCENT_BG: Color32 = c::SELECT;
+pub const WARN: Color32 = c::WARN;
+pub const ERROR: Color32 = c::ERROR;
 /// Blueprint's own colour (launcher tile, icon).
 pub const BRAND: Color32 = Color32::from_rgb(56, 152, 236);
+/// Ink on the brand colour.
+pub const ON_BRAND: Color32 = Color32::from_rgb(4, 16, 32);
+/// Every other table row.
+pub const STRIPE: Color32 = Color32::from_rgb(24, 27, 32);
+/// Lines between table cells.
+pub const GRID: Color32 = Color32::from_rgb(33, 37, 43);
+
+/// A page title with its how-to behind a "?" (hover), instead of a line of small print.
+pub fn title_with_help(ui: &mut egui::Ui, title: &str, help: &str) {
+    ui.horizontal(|ui| {
+        ui.heading(title);
+        ui.add(egui::Label::new(RichText::new("?").color(c::TEXT2)).sense(egui::Sense::hover()))
+            .on_hover_text(help);
+    });
+}
+
+/// The how-to of a table, behind a "?" at the end of a line.
+pub fn help_mark(ui: &mut egui::Ui, help: &str) {
+    ui.add(
+        egui::Label::new(
+            RichText::new("How to edit ?")
+                .size(ui_kit::ts::META)
+                .color(c::TEXT2),
+        )
+        .sense(egui::Sense::hover()),
+    )
+    .on_hover_text(help);
+}
 
 /// Colour names of the project (`bp_core::model::COLORS`) -> swatch.
 pub fn color(name: &str) -> Option<Color32> {
@@ -32,30 +62,11 @@ pub fn color(name: &str) -> Option<Color32> {
 }
 
 pub fn apply(ctx: &egui::Context) {
-    let mut style = (*ctx.global_style()).clone();
-    let mut v = Visuals::dark();
-    v.panel_fill = PANEL;
-    v.window_fill = CARD;
-    v.extreme_bg_color = Color32::from_rgb(10, 11, 14);
-    v.faint_bg_color = Color32::from_rgb(28, 31, 39);
-    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(38, 42, 52);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(52, 57, 70);
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    v.window_corner_radius = CornerRadius::same(8);
-    v.selection.bg_fill = Color32::from_rgb(37, 72, 140);
-    style.visuals = v;
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
-    style.spacing.interact_size.y = 26.0;
-    for (s, size, family) in [
-        (TextStyle::Body, 14.0, FontFamily::Proportional),
-        (TextStyle::Button, 14.0, FontFamily::Proportional),
-        (TextStyle::Small, 11.5, FontFamily::Proportional),
-        (TextStyle::Heading, 20.0, FontFamily::Proportional),
-        (TextStyle::Monospace, 13.5, FontFamily::Monospace),
-    ] {
-        style.text_styles.insert(s, FontId::new(size, family));
-    }
-    ctx.set_style_of(egui::Theme::Dark, style);
-    ctx.set_theme(egui::Theme::Dark);
+    ui_kit::apply(
+        ctx,
+        ui_kit::Brand {
+            color: BRAND,
+            on: ON_BRAND,
+        },
+    );
 }

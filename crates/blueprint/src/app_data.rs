@@ -50,7 +50,7 @@ impl App {
             });
         ui.add_space(24.0);
         ui.label(
-            RichText::new("FOR THE LIVE TOOLS")
+            RichText::new("For the live tools")
                 .small()
                 .color(theme::MUTED),
         );
@@ -110,13 +110,10 @@ impl App {
     }
 
     pub(crate) fn sheet_page(&mut self, ui: &mut egui::Ui, sheet: Sheet) {
-        ui.heading(sheet.title());
-        ui.label(
-            RichText::new(
-                "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · drag the row number to reorder",
-            )
-            .small()
-            .color(theme::MUTED),
+        theme::title_with_help(
+            ui,
+            sheet.title(),
+            "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · drag the row number to reorder",
         );
         ui.add_space(6.0);
         let hint = format!(

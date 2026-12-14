@@ -387,7 +387,7 @@ impl App {
         let mut turn = 0.0;
         egui::Frame::new()
             .fill(theme::CARD)
-            .corner_radius(6.0)
+            .corner_radius(crate::ui_kit::r::M)
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {

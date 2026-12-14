@@ -26,7 +26,7 @@ impl App {
     pub(crate) fn patch_page(&mut self, ui: &mut egui::Ui, sheet: PatchSheet) {
         let problems = self.patch_problems();
         ui.heading(sheet.title());
-        ui.label(RichText::new(sheet.help()).small().color(theme::MUTED));
+        theme::help_mark(ui, sheet.help());
         let devices = self
             .doc
             .as_ref()

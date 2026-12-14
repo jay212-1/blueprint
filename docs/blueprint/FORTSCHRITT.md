@@ -100,7 +100,7 @@ für ein gemeinsames Crate (M6).
 ## M5 – Sonstige Pläne (in 0.1.0, 2026-11-19) ✅
 
 - Erweiterbares Plan-System: `Project.plans` mit `PlanKind` (Stageplot, Run of Show, Kontakte,
-  Packliste, Intercom/Funk, freie Tabelle). In der Navigation unter „MORE PLANS“, neu über
+  Packliste, Intercom/Funk, freie Tabelle). In der Navigation unter „More plans“, neu über
   „+ New plan“; umbenennen, Notizen, duplizieren, löschen (mit Undo).
 - Stageplot: Bühne in Metern mit Raster und Vorderkante, 16 Symbole (Stative, Wedges, Drumkit,
   Keys, Amps, DI, Strom, Podest, Person, IEM, Speaker, Stagebox, Stuhl, Text). Klicken wählt, Ziehen
@@ -119,7 +119,7 @@ für ein gemeinsames Crate (M6).
 - Alle Pläne drucken in den drei Themes; die Demo-Band hat je einen Plan jeder Art.
 - Tests: 56 Kern-Tests, 7 Druck-Tests, 15 UI-Tests.
 
-**Zum Testen:** Startseite › „Try the demo band show“ › MORE PLANS › „Stage plot“. Ein Stativ
+**Zum Testen:** Startseite › „Try the demo band show“ › More plans › „Stage plot“. Ein Stativ
 ziehen, R drücken, im Feld „Inputs“ „25“ eintragen, ein Symbol aus „Add“ hinzufügen, „Print…“ ›
 „Export PNG…“. Danach „Packing list“ › „Count from patch and mic plan“, beim Intercom den Reiter
 „Channels“, bei der Guest list unter „Columns“ eine Spalte vom Typ „Check box“ anlegen.

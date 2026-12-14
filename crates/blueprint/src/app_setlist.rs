@@ -25,7 +25,7 @@ impl App {
             )
             .color(theme::MUTED),
         );
-        ui.label(RichText::new(TABLE_HELP).small().color(theme::MUTED));
+        theme::help_mark(ui, TABLE_HELP);
         ui.add_space(6.0);
         self.table(
             ui,
@@ -224,7 +224,7 @@ impl App {
         }
 
         ui.add_space(6.0);
-        ui.label(RichText::new(TABLE_HELP).small().color(theme::MUTED));
+        theme::help_mark(ui, TABLE_HELP);
         ui.add_space(4.0);
         self.table(
             ui,

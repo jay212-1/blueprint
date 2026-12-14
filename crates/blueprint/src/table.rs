@@ -483,7 +483,7 @@ fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
             egui::pos2(r.left() + PAD, r.center().y),
             Align2::LEFT_CENTER,
             &c.title,
-            FontId::proportional(12.5),
+            FontId::proportional(12.0),
             theme::MUTED,
         );
         p.vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, theme::LINE));
@@ -513,7 +513,7 @@ fn draw_row(
         } else if let Some(c) = color {
             c.gamma_multiply(0.10)
         } else if row % 2 == 1 {
-            Color32::from_rgb(20, 22, 28)
+            theme::STRIPE
         } else {
             theme::PANEL
         };
@@ -521,7 +521,7 @@ fn draw_row(
         p.hline(
             rect.x_range(),
             rect.bottom() - 0.5,
-            Stroke::new(1.0, Color32::from_rgb(30, 33, 41)),
+            Stroke::new(1.0, theme::GRID),
         );
         if let Some(c) = color {
             p.rect_filled(
@@ -638,7 +638,7 @@ fn draw_row(
                 Align2::LEFT_CENTER,
                 &m.ghost,
                 FontId::proportional(12.0),
-                Color32::from_rgb(92, 98, 112),
+                crate::ui_kit::c::TEXT3,
             );
         }
         let text_color = if view.fixed(col) && col > 0 {
@@ -646,33 +646,23 @@ fn draw_row(
         } else {
             theme::TEXT
         };
-        if view.columns[col].kind == ColKind::Color {
+        let cut = if view.columns[col].kind == ColKind::Color {
             if let Some(c) = theme::color(&text) {
                 p.circle_filled(egui::pos2(cell.left() + PAD + 6.0, cell.center().y), 6.0, c);
             }
-            p.with_clip_rect(cell.shrink(1.0)).text(
-                egui::pos2(cell.left() + PAD + 18.0, cell.center().y),
-                Align2::LEFT_CENTER,
-                &text,
-                FontId::proportional(13.5),
-                text_color,
-            );
+            cell_text(p, cell, PAD + 18.0, &text, text_color)
         } else {
-            p.with_clip_rect(cell.shrink(1.0)).text(
-                egui::pos2(cell.left() + PAD, cell.center().y),
-                Align2::LEFT_CENTER,
-                &text,
-                FontId::proportional(13.5),
-                text_color,
-            );
-        }
+            cell_text(p, cell, PAD, &text, text_color)
+        };
         if let Some(m) = mark.filter(|m| !m.hint.is_empty()) {
             resp = resp.on_hover_text(m.hint);
+        } else if cut {
+            resp = resp.on_hover_text(&text);
         }
         p.vline(
             cell.right() - 0.5,
             cell.y_range(),
-            Stroke::new(1.0, Color32::from_rgb(30, 33, 41)),
+            Stroke::new(1.0, theme::GRID),
         );
         if is_cursor && state.reveal_cell {
             state.reveal_cell = false;
@@ -805,7 +795,7 @@ fn edit_cell(ui: &mut Ui, state: &mut TableState, view: &TableView, cell: Rect) 
     };
     let te = egui::TextEdit::singleline(&mut e.text)
         .id(edit_id)
-        .font(FontId::proportional(13.5))
+        .font(FontId::proportional(14.0))
         .margin(egui::Margin::symmetric(5, 4))
         .desired_width(cell.width() - 2.0);
     let resp = ui.put(cell.shrink(1.0), te);
@@ -825,4 +815,20 @@ fn edit_cell(ui: &mut Ui, state: &mut TableState, view: &TableView, cell: Rect) 
         Stroke::new(1.5, theme::ACCENT),
         StrokeKind::Inside,
     );
+}
+
+/// A cell's text from `inset` on, cut with "…" where it does not fit; true when it was cut.
+fn cell_text(p: &egui::Painter, cell: Rect, inset: f32, text: &str, color: Color32) -> bool {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        text.to_owned(),
+        FontId::proportional(14.0),
+        color,
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width((cell.width() - inset - 4.0).max(8.0));
+    let galley = p.layout_job(job);
+    let cut = galley.elided;
+    let pos = egui::pos2(cell.left() + inset, cell.center().y - galley.size().y / 2.0);
+    p.with_clip_rect(cell.shrink(1.0))
+        .galley(pos, galley, color);
+    cut
 }
