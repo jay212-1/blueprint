@@ -41,6 +41,8 @@ fn harness() -> Harness<'static, App> {
         },
         app,
     );
+    // The app's look, as its window has it.
+    blueprint::theme::apply(&h.ctx);
     settle(&mut h);
     h
 }
@@ -562,14 +564,14 @@ fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
     settle(&mut h);
     h.state_mut().page = Page::Patch(PatchSheet::Inputs);
     settle(&mut h);
-    let arrows = |h: &Harness<'static, App>| h.query_all_by_label("  ").count();
+    let arrows = |h: &Harness<'static, App>| h.query_all_by_label("Choose").count();
     // Away from the table (the demo link sits in the corner over it).
     h.input_mut()
         .events
         .push(Event::PointerMoved(egui::pos2(100.0, 400.0)));
     settle(&mut h);
     let base = arrows(&h);
-    // The "Stand" cell of row 3 (x 688..756, rows 28 px from y 157).
+    // A "Stand" cell (x 688..756) of a row that has another stand than Tall.
     let cell = egui::pos2(720.0, 171.0 + 28.0 * 3.0);
     h.input_mut().events.push(Event::PointerMoved(cell));
     settle(&mut h);
@@ -587,7 +589,7 @@ fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
         assert_eq!(arrows(&h), base + 1, "the button must not blink away");
     }
     // Open the menu, move away: it stays open where it was.
-    h.get_by_label("  ").click();
+    h.get_by_label("Choose").click();
     settle(&mut h);
     assert!(h.query_by_label("Tall").is_some(), "the menu is open");
     h.input_mut()
@@ -598,12 +600,20 @@ fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
         h.query_by_label("Tall").is_some(),
         "still open after the pointer left the cell"
     );
+    let stands = |h: &Harness<'static, App>| {
+        let inputs = &project(h).patch.inputs;
+        inputs.iter().map(|i| i.stand).collect::<Vec<_>>()
+    };
+    let before = stands(&h);
     h.get_by_label("Tall").click();
     settle(&mut h);
-    assert_eq!(
-        project(&h).patch.inputs[3].stand,
-        bp_core::patch::Stand::Tall
-    );
+    let after = stands(&h);
+    let changed: Vec<usize> = (0..before.len())
+        .filter(|i| before[*i] != after[*i])
+        .collect();
+    assert_eq!(changed.len(), 1, "one row changes: {changed:?}");
+    assert!((2..=4).contains(&changed[0]), "the row under the pointer");
+    assert_eq!(after[changed[0]], bp_core::patch::Stand::Tall);
 }
 
 #[test]
@@ -869,6 +879,7 @@ fn every_size_and_scaling_fits() {
                 },
                 app,
             );
+            blueprint::theme::apply(&harness.ctx);
             settle(&mut harness);
             let window = harness.ctx.content_rect();
             let name = format!("size-{}x{}@{scale}", size[0] as u32, size[1] as u32);

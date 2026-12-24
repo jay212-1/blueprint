@@ -30,6 +30,52 @@ pub fn untitled_autosave() -> Option<PathBuf> {
     Some(config_dir()?.join("untitled.blueprint.autosave"))
 }
 
+/// Untitled projects that were not saved last time, set aside at start so
+/// that the next untitled project does not write over them. Newest first.
+pub fn set_aside() -> Vec<PathBuf> {
+    let Some(dir) = config_dir() else {
+        return Vec::new();
+    };
+    let mut found: Vec<(u64, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter_map(|p| {
+            let made = p
+                .file_name()?
+                .to_str()?
+                .strip_prefix(ASIDE)?
+                .strip_suffix(".blueprint.autosave")?
+                .parse()
+                .ok()?;
+            Some((made, p))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().rev().map(|x| x.1).collect()
+}
+
+const ASIDE: &str = "untitled-";
+
+/// Set the untitled autosave of last time aside (at start).
+pub fn set_untitled_aside() {
+    let (Some(from), Some(dir)) = (untitled_autosave(), config_dir()) else {
+        return;
+    };
+    if !from.is_file() {
+        return;
+    }
+    let mut made = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let name = |n: u64| dir.join(format!("{ASIDE}{n}.blueprint.autosave"));
+    while name(made).exists() {
+        made += 1;
+    }
+    let _ = std::fs::rename(from, name(made));
+}
+
 impl Settings {
     pub fn load() -> Settings {
         config_dir()

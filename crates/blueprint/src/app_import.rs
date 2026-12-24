@@ -3,6 +3,8 @@
 
 use crate::app::App;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, Status};
 use bp_core::grid::{ColKind, Grid};
 use bp_core::import::{auto_map, has_header, import, read_file, to_csv, Table};
 use egui::RichText;
@@ -138,12 +140,15 @@ impl App {
         let mut done = None;
         egui::Frame::new()
             .fill(theme::CARD)
-            .stroke(egui::Stroke::new(1.0, theme::ACCENT))
+            .stroke(egui::Stroke::new(1.0, theme::HEAD_LINE))
             .corner_radius(crate::ui_kit::r::M)
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Import from {}", st.file)).strong());
+                    let (r, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
+                    crate::ui_buttons::paint(ui.painter(), r.shrink(1.5), Icon::Import, theme::ACCENT);
+                    ui.label(ui_kit::strong(format!("Import from {}", st.file)).size(ui_kit::ts::TITLE));
                     if st.tables.len() > 1 {
                         let before = st.sheet;
                         egui::ComboBox::from_id_salt("import_sheet")
@@ -167,7 +172,8 @@ impl App {
                         .color(theme::MUTED),
                 );
                 ui.add_space(4.0);
-                let rows = st.rows().to_vec();
+                // The first rows only: a file can have tens of thousands.
+                let rows: Vec<Vec<String>> = st.rows().iter().take(3).cloned().collect();
                 let titles: Vec<String> = match (st.header, st.table().and_then(|t| t.rows.first())) {
                     (true, Some(first)) => first.clone(),
                     _ => Vec::new(),
@@ -187,7 +193,7 @@ impl App {
                                         }
                                     }
                                 });
-                                for r in rows.iter().take(3) {
+                                for r in rows.iter() {
                                     let v = r.get(i).cloned().unwrap_or_default();
                                     let v: String = if v.chars().count() > 22 { v.chars().take(21).chain(std::iter::once('.')).collect() } else { v };
                                     ui.label(RichText::new(v).small().color(theme::MUTED));
@@ -199,19 +205,19 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    let n = rows.len();
+                    let n = st.rows().len();
                     let any = st.map.iter().any(Option::is_some);
                     if ui
-                        .add_enabled(any && n > 0, egui::Button::new(RichText::new(format!("Import {n} row{}", if n == 1 { "" } else { "s" })).strong()))
+                        .add_enabled(any && n > 0, button(Icon::Import, format!("Import {n} row{}", if n == 1 { "" } else { "s" })).primary())
                         .clicked()
                     {
                         done = Some(true);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(button(Icon::Close, "Cancel").quiet()).clicked() {
                         done = Some(false);
                     }
                     if !any {
-                        ui.label(RichText::new("Choose at least one column.").color(theme::WARN));
+                        ui_kit::status(ui, Status::Warn, "Choose at least one column.", ui_kit::ts::BODY);
                     }
                 });
             });

@@ -2,7 +2,10 @@
 //! logo, the entries as a table).
 
 use crate::app::{App, Page};
+use crate::app_data::TABLE_HELP;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, Status};
 use bp_core::model::Id;
 use bp_core::setlist::{parse_start, timing, SetlistGrid, SongGrid};
 use bp_core::time::{format_clock, format_duration, parse_duration};
@@ -13,19 +16,12 @@ use std::path::Path;
 /// Logos larger than this are refused (they would make the project file big).
 const MAX_LOGO: usize = 2 * 1024 * 1024;
 
-const TABLE_HELP: &str =
-    "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · drag the row number to reorder";
-
 impl App {
     pub(crate) fn songs_page(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Song library");
-        ui.label(
-            RichText::new(
-                "Every song once. Setlists refer to these songs, so a change here shows in every setlist. Titles typed into a setlist land here too.",
-            )
-            .color(theme::MUTED),
-        );
-        theme::help_mark(ui, TABLE_HELP);
+        theme::page_head(ui, Icon::Music, "Song library", "", TABLE_HELP, |_| {});
+        ui.label(theme::note(
+            "Every song once. Setlists refer to these songs, so a change here shows in every setlist. Titles typed into a setlist land here too.",
+        ));
         ui.add_space(6.0);
         self.table(
             ui,
@@ -39,7 +35,15 @@ impl App {
     pub fn new_setlist(&mut self) {
         let Some(doc) = self.doc.as_mut() else { return };
         doc.seal();
-        let n = doc.project.setlists.len() + 1;
+        let mut n = doc.project.setlists.len() + 1;
+        while doc
+            .project
+            .setlists
+            .iter()
+            .any(|s| s.name == format!("Setlist {n}"))
+        {
+            n += 1;
+        }
         let id = doc.edit("setlist:new", |p| p.add_setlist(&format!("Setlist {n}")));
         doc.seal();
         self.page = Page::Setlist(id);
@@ -60,23 +64,28 @@ impl App {
             Print,
         }
         let mut act = None;
-        ui.horizontal(|ui| {
-            ui.heading(if s.name.trim().is_empty() { "Untitled setlist" } else { s.name.as_str() });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .button("Delete setlist")
-                    .on_hover_text("Delete this setlist (the songs stay in the library; Cmd/Ctrl+Z brings it back)")
-                    .clicked()
-                {
-                    act = Some(Act::Delete);
-                }
-                if ui.button("Duplicate").on_hover_text("A copy with the same songs (e.g. for a shorter festival set)").clicked() {
-                    act = Some(Act::Duplicate);
-                }
-                if ui.button(RichText::new("Print…").strong()).clicked() {
-                    act = Some(Act::Print);
-                }
-            });
+        let name = match s.name.trim() {
+            "" => "Untitled setlist",
+            n => n,
+        };
+        theme::page_head(ui, Icon::List, name, "", TABLE_HELP, |ui| {
+            if ui
+                .add(button(Icon::Trash, "Delete setlist").quiet().color(theme::ERROR))
+                .on_hover_text("Delete this setlist (the songs stay in the library; Cmd/Ctrl+Z brings it back)")
+                .clicked()
+            {
+                act = Some(Act::Delete);
+            }
+            if ui
+                .add(button(Icon::Duplicate, "Duplicate").quiet())
+                .on_hover_text("A copy with the same songs (e.g. for a shorter festival set)")
+                .clicked()
+            {
+                act = Some(Act::Duplicate);
+            }
+            if ui.add(button(Icon::Print, "Print…").primary()).clicked() {
+                act = Some(Act::Print);
+            }
         });
         match act {
             Some(Act::Delete) => {
@@ -106,32 +115,31 @@ impl App {
             }
             None => {}
         }
-        ui.label(RichText::new(t.summary()).color(if t.unknown > 0 {
-            theme::WARN
-        } else {
-            theme::MUTED
-        }));
-        if t.parts.len() > 1 {
-            let parts: Vec<String> = t
-                .parts
-                .iter()
-                .map(|x| {
-                    format!(
-                        "{} {} ({} song{})",
-                        x.name,
-                        format_duration(x.length),
-                        x.songs,
-                        if x.songs == 1 { "" } else { "s" }
-                    )
-                })
-                .collect();
-            ui.label(
-                RichText::new(parts.join("  ·  "))
-                    .small()
-                    .color(theme::MUTED),
-            );
-        }
-        ui.add_space(6.0);
+        // On one line where there is room.
+        ui.horizontal_wrapped(|ui| {
+            if t.unknown > 0 {
+                ui_kit::status(ui, Status::Warn, &t.summary(), ui_kit::ts::BODY);
+            } else {
+                ui.label(RichText::new(t.summary()).color(theme::MUTED));
+            }
+            ui.add_space(8.0);
+            if t.parts.len() > 1 {
+                let parts: Vec<String> = t
+                    .parts
+                    .iter()
+                    .map(|x| {
+                        format!(
+                            "{} {} ({} song{})",
+                            x.name,
+                            format_duration(x.length),
+                            x.songs,
+                            if x.songs == 1 { "" } else { "s" }
+                        )
+                    })
+                    .collect();
+                ui.label(theme::note(parts.join("  ·  ")));
+            }
+        });
 
         let mut error = None;
         let mut logo_pick = false;
@@ -149,7 +157,7 @@ impl App {
                     ui.end_row();
 
                     // Start and gap are parsed when the field is left.
-                    ui.label(RichText::new("Start").color(theme::MUTED));
+                    theme::field(ui, "Start");
                     let shown = s.start.map(format_clock).unwrap_or_default();
                     if let Some(v) = parsed_field(ui, ("setlist_start", id), &shown, "20:00") {
                         match parse_start(&v) {
@@ -163,7 +171,7 @@ impl App {
                             Err(e) => error = Some(e),
                         }
                     }
-                    ui.label(RichText::new("Gap between songs").color(theme::MUTED));
+                    theme::field(ui, "Gap between songs");
                     if let Some(v) = parsed_field(ui, ("setlist_gap", id), &format_duration(s.gap), "0:20") {
                         match parse_duration(&v) {
                             Some(g) => {
@@ -178,17 +186,17 @@ impl App {
                     }
                     ui.end_row();
 
-                    ui.label(RichText::new("Logo").color(theme::MUTED));
+                    theme::field(ui, "Logo");
                     ui.horizontal(|ui| {
                         if s.logo.is_empty() {
-                            ui.label(RichText::new("none").color(theme::MUTED));
+                            theme::field(ui, "none");
                         } else {
                             let kb = s.logo.len() * 3 / 4 / 1024;
                             ui.label(format!("image, {kb} KB"));
                         }
-                        logo_pick = ui.button("Choose…").on_hover_text("PNG, JPEG or SVG: printed in the head").clicked();
+                        logo_pick = ui.add(button(Icon::Image, "Choose…").quiet().small()).on_hover_text("PNG, JPEG or SVG: printed in the head").clicked();
                         if !s.logo.is_empty() {
-                            logo_clear = ui.button("Remove").clicked();
+                            logo_clear = ui.add(theme::remove("Remove")).clicked();
                         }
                     });
                     ui.end_row();
@@ -224,8 +232,6 @@ impl App {
         }
 
         ui.add_space(6.0);
-        theme::help_mark(ui, TABLE_HELP);
-        ui.add_space(4.0);
         self.table(
             ui,
             &SetlistGrid(id),
@@ -314,10 +320,24 @@ pub(crate) fn parsed_field(
             .id_salt(salt),
     );
     if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(key, buf));
+        ui.data_mut(|d| {
+            d.insert_temp(key, buf);
+            d.insert_temp(open_id(), r.id);
+        });
         None
     } else {
         ui.data_mut(|d| d.remove::<String>(key));
         (r.lost_focus() && buf != shown).then_some(buf)
     }
+}
+
+fn open_id() -> egui::Id {
+    egui::Id::unique("parsed-field-open")
+}
+
+/// Whether the keyboard is in a [`parsed_field`]: its text is not in the
+/// project yet.
+pub(crate) fn parsed_field_open(ctx: &egui::Context) -> bool {
+    let field = ctx.data(|d| d.get_temp::<egui::Id>(open_id()));
+    field.is_some() && ctx.memory(|m| m.focused()) == field
 }

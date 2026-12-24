@@ -1,10 +1,13 @@
 //! The patch pages: inputs, outputs, devices, lines, cables and stands.
 
 use crate::app::{App, Page};
+use crate::app_data::csv_button;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, Status};
+use bp_core::grid::Grid;
 use bp_core::patch::{check, PatchProblem};
 use bp_core::patch_grid::{PatchGrid, PatchSheet};
-use egui::RichText;
 use std::sync::Arc;
 
 impl App {
@@ -25,8 +28,25 @@ impl App {
 
     pub(crate) fn patch_page(&mut self, ui: &mut egui::Ui, sheet: PatchSheet) {
         let problems = self.patch_problems();
-        ui.heading(sheet.title());
-        theme::help_mark(ui, sheet.help());
+        let grid = PatchGrid {
+            sheet,
+            problems: &problems,
+        };
+        // The counted list has no rows to add: its export is in the head.
+        let counted = sheet.noun().is_none();
+        let filled = self.doc.as_ref().is_some_and(|d| grid.len(&d.project) > 0);
+        let mut csv = false;
+        theme::page_head(
+            ui,
+            crate::app::patch_icon(sheet),
+            sheet.title(),
+            "",
+            sheet.help(),
+            |ui| csv = counted && csv_button(ui, filled),
+        );
+        if csv {
+            self.save_csv(&grid);
+        }
         let devices = self
             .doc
             .as_ref()
@@ -38,35 +58,24 @@ impl App {
             )
         {
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("Start with the devices: stageboxes, desks, recorders.")
-                        .color(theme::WARN),
+                ui_kit::status(
+                    ui,
+                    Status::Warn,
+                    "Start with the devices: stageboxes, desks, recorders.",
+                    ui_kit::ts::BODY,
                 );
-                if ui.small_button("Go to Devices").clicked() {
+                if ui
+                    .add(button(Icon::Right, "Go to Devices").quiet().small())
+                    .clicked()
+                {
                     self.page = Page::Patch(PatchSheet::Devices);
                 }
             });
         }
-        if matches!(sheet, PatchSheet::Inputs | PatchSheet::Outputs) && !problems.is_empty() {
-            let n = problems.len();
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "{n} problem{} in the patch",
-                        if n == 1 { "" } else { "s" }
-                    ))
-                    .color(theme::WARN),
-                );
-                if ui.small_button("Show checks").clicked() {
-                    self.page = Page::Checks;
-                }
-            });
+        if matches!(sheet, PatchSheet::Inputs | PatchSheet::Outputs) {
+            self.problem_line(ui, problems.len(), "in the patch", "");
         }
         ui.add_space(6.0);
-        let grid = PatchGrid {
-            sheet,
-            problems: &problems,
-        };
         let hint = match sheet {
             PatchSheet::Inputs => "No inputs yet. Click \"Add input\" or paste an input list from a spreadsheet (Ch, Name, Source, Mic …).",
             PatchSheet::Outputs => "No outputs yet. Click \"Add output\": PA, wedges, IEMs, recording and broadcast feeds.",

@@ -16,11 +16,12 @@
 //! project (with undo) and the table shows the result next frame.
 
 use crate::theme;
+use crate::ui_buttons::{self, Icon};
+use crate::ui_kit::c;
 use bp_core::grid::{to_tsv, CellMark, ColKind, Column};
 use bp_core::model::COLORS;
 use egui::{
     Align2, Color32, Event, EventFilter, FontId, Id, Key, Rect, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder,
 };
 use std::collections::BTreeSet;
 
@@ -28,6 +29,8 @@ pub const ROW_H: f32 = 28.0;
 const HANDLE_W: f32 = 46.0;
 const HEADER_H: f32 = 28.0;
 const PAD: f32 = 6.0;
+/// Room right of the row number (for the row's colour).
+const NO_PAD: f32 = 10.0;
 
 /// What the user did; the caller applies it.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,8 +64,22 @@ struct Editing {
     row: usize,
     col: usize,
     text: String,
+    /// The cell's text before.
+    shown: String,
     /// The text field still has to take the focus.
     start: bool,
+}
+
+impl Editing {
+    /// What to do with the text typed: nothing when it is still the same (a
+    /// derived time or a rounded number must not be written back).
+    fn done(self) -> Option<Action> {
+        (self.text != self.shown).then_some(Action::Set {
+            row: self.row,
+            col: self.col,
+            value: self.text,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -89,6 +106,8 @@ pub struct TableState {
     focus: bool,
     /// The cell whose choice menu is open (its button stays drawn).
     menu: Option<(usize, usize)>,
+    /// Where the cell being edited was drawn.
+    edit_rect: Option<Rect>,
 }
 
 impl TableState {
@@ -104,20 +123,44 @@ impl TableState {
         self.focus = true;
     }
 
-    /// Start editing a cell with its text empty (after inserting a row).
-    pub fn edit_new(&mut self, row: usize, col: usize) {
+    /// Start editing a cell that shows `shown` (after inserting a row).
+    pub fn edit(&mut self, row: usize, col: usize, shown: String) {
         self.select(&[row]);
         self.cursor = (row, col);
+        self.start_editing(row, col, shown.clone(), shown);
+    }
+
+    fn start_editing(&mut self, row: usize, col: usize, text: String, shown: String) {
         self.editing = Some(Editing {
             row,
             col,
-            text: String::new(),
+            text,
+            shown,
             start: true,
         });
+        self.reveal = true;
+        self.reveal_cell = true;
     }
 
     pub fn is_editing(&self) -> bool {
         self.editing.is_some()
+    }
+
+    /// Whether a click at `pos` goes into the cell being edited.
+    pub fn edits_at(&self, pos: egui::Pos2) -> bool {
+        self.edit_rect.is_some_and(|r| r.contains(pos))
+    }
+
+    /// End the editing and hand back what was typed (before something else
+    /// happens to the table or the project).
+    pub fn take_edit(&mut self) -> Option<Action> {
+        self.edit_rect = None;
+        self.editing.take()?.done()
+    }
+
+    /// The keyboard goes back to the table.
+    pub fn take_focus(&mut self) {
+        self.focus = true;
     }
 
     fn rows_or_cursor(&self) -> Vec<usize> {
@@ -142,6 +185,7 @@ impl TableState {
     }
 
     fn clamp(&mut self, rows: usize, cols: usize) {
+        self.anchor = self.anchor.min(rows.saturating_sub(1));
         if rows == 0 {
             self.cursor = (0, self.cursor.1.min(cols.saturating_sub(1)));
             self.selected.clear();
@@ -236,7 +280,9 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
                 },
             )
         });
-        if state.editing.is_none() {
+        // Not under a dialog, and not while the text field has the keys.
+        let behind = ui.memory(|m| m.top_modal_layer().is_some());
+        if !behind && state.editing.as_ref().is_none_or(|e| e.start) {
             keyboard(ui, state, view, &mut actions);
         }
     }
@@ -251,7 +297,12 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
             set_offset = Some(top + ROW_H - state.view_h);
         }
     }
-    state.reveal = false;
+    if state.view_h > 0.0 {
+        state.reveal = false;
+    } else if state.reveal {
+        // The first frame does not know its height yet.
+        ui.ctx().request_repaint();
+    }
 
     egui::ScrollArea::horizontal()
         .id_salt(id.with("h"))
@@ -329,20 +380,17 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
                     i.modifiers.shift,
                 )
             });
+            let (row, col) = (e.row, e.col);
             if !esc {
-                actions.push(Action::Set {
-                    row: e.row,
-                    col: e.col,
-                    value: e.text,
-                });
+                actions.extend(e.done());
             }
             if esc || enter || tab {
                 state.focus = true;
             }
-            if enter && e.row + 1 < view.rows {
-                state.move_to(e.row + 1, e.col, false);
+            if enter && row + 1 < view.rows {
+                state.move_to(row + 1, col, false);
             } else if tab {
-                let (r, c) = step(e.row, e.col, view.rows, cols, !shift);
+                let (r, c) = step(row, col, view.rows, cols, !shift);
                 state.move_to(r, c, false);
             }
         }
@@ -374,6 +422,44 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
     let rows = view.rows;
     let events = ui.input(|i| i.events.clone());
     for ev in events {
+        // Keys that come before the text field has the focus (fast typing, or
+        // a slow frame) go into the text.
+        if let Some(mut e) = state.editing.take() {
+            let (row, col) = (e.row, e.col);
+            match ev {
+                Event::Text(t) => e.text.push_str(&t),
+                Event::Key {
+                    key: Key::Backspace,
+                    pressed: true,
+                    ..
+                } => {
+                    e.text.pop();
+                }
+                Event::Key {
+                    key: Key::Escape,
+                    pressed: true,
+                    ..
+                } => continue,
+                Event::Key {
+                    key: k @ (Key::Enter | Key::Tab),
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
+                    actions.extend(e.done());
+                    if k == Key::Tab {
+                        let (r, c) = step(row, col, rows, cols, !modifiers.shift);
+                        state.move_to(r, c, false);
+                    } else if row + 1 < rows {
+                        state.move_to(row + 1, col, false);
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            state.editing = Some(e);
+            continue;
+        }
         match ev {
             Event::Key {
                 key,
@@ -402,12 +488,8 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                         }
                     }
                     Key::Enter | Key::F2 if rows > 0 && !view.fixed(c) => {
-                        state.editing = Some(Editing {
-                            row: r,
-                            col: c,
-                            text: (view.text)(r, c),
-                            start: true,
-                        });
+                        let shown = (view.text)(r, c);
+                        state.start_editing(r, c, shown.clone(), shown);
                     }
                     Key::Backspace | Key::Delete if cmd && rows > 0 => {
                         if view.rows_editable {
@@ -433,16 +515,9 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                     _ => {}
                 }
             }
-            Event::Text(t)
-                if rows > 0 && state.editing.is_none() && !view.fixed(state.cursor.1) =>
-            {
+            Event::Text(t) if rows > 0 && !view.fixed(state.cursor.1) => {
                 let (r, c) = state.cursor;
-                state.editing = Some(Editing {
-                    row: r,
-                    col: c,
-                    text: t,
-                    start: true,
-                });
+                state.start_editing(r, c, t, (view.text)(r, c));
             }
             Event::Copy | Event::Cut if rows > 0 => {
                 ui.ctx().copy_text(view.copy(&state.rows_or_cursor()));
@@ -467,11 +542,11 @@ fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
     p.hline(
         rect.x_range(),
         rect.bottom() - 0.5,
-        Stroke::new(1.0, theme::LINE),
+        Stroke::new(1.0, theme::HEAD_LINE),
     );
     let mut x = rect.left() + HANDLE_W;
     p.text(
-        egui::pos2(rect.left() + HANDLE_W - PAD, rect.center().y),
+        egui::pos2(rect.left() + HANDLE_W - NO_PAD, rect.center().y),
         Align2::RIGHT_CENTER,
         "#",
         FontId::proportional(12.0),
@@ -484,7 +559,7 @@ fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
             Align2::LEFT_CENTER,
             &c.title,
             FontId::proportional(12.0),
-            theme::MUTED,
+            theme::TEXT,
         );
         p.vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, theme::LINE));
         x += w;
@@ -523,12 +598,19 @@ fn draw_row(
             rect.bottom() - 0.5,
             Stroke::new(1.0, theme::GRID),
         );
+        // The row's own colour beside its number, the selection at the edge.
         if let Some(c) = color {
             p.rect_filled(
-                Rect::from_min_size(rect.min, egui::vec2(4.0, ROW_H)),
-                0.0,
+                Rect::from_min_size(
+                    egui::pos2(rect.left() + HANDLE_W - 5.0, rect.top() + 4.0),
+                    egui::vec2(4.0, ROW_H - 9.0),
+                ),
+                1.0,
                 c,
             );
+        }
+        if selected {
+            crate::ui_kit::row_edge(p, rect, theme::ACCENT);
         }
     }
 
@@ -541,11 +623,11 @@ fn draw_row(
     };
     let hr = ui.interact(handle, id.with(("handle", row)), sense);
     ui.painter().text(
-        egui::pos2(handle.right() - PAD, handle.center().y),
+        egui::pos2(handle.right() - NO_PAD, handle.center().y),
         Align2::RIGHT_CENTER,
         (row + 1).to_string(),
         FontId::monospace(12.0),
-        if hr.hovered() {
+        if hr.hovered() || selected {
             theme::TEXT
         } else {
             theme::MUTED
@@ -591,6 +673,7 @@ fn draw_row(
         }
     }
 
+    let clip = ui.clip_rect();
     let mut x = rect.left() + HANDLE_W;
     for (col, w) in widths.iter().enumerate() {
         let cell = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(*w, ROW_H));
@@ -601,7 +684,17 @@ fn draw_row(
             .as_ref()
             .is_some_and(|e| e.row == row && e.col == col);
         if editing_here {
+            if state.reveal_cell {
+                state.reveal_cell = false;
+                ui.scroll_to_rect(cell, None);
+            }
             edit_cell(ui, state, view, cell);
+            continue;
+        }
+        // Wide tables: only the cells in sight (and the one to scroll to).
+        if (cell.right() < clip.left() || cell.left() > clip.right())
+            && !(is_cursor && state.reveal_cell)
+        {
             continue;
         }
         let mut resp = ui.interact(cell, id.with(("cell", row, col)), Sense::click());
@@ -681,12 +774,7 @@ fn draw_row(
             click_select(ui, state, id, row, col);
         }
         if resp.double_clicked() && !view.fixed(col) {
-            state.editing = Some(Editing {
-                row,
-                col,
-                text,
-                start: true,
-            });
+            state.start_editing(row, col, text.clone(), text);
         }
         // Choice columns: a menu of the possible values (also on right-click).
         if let Some(choices) = view.choices(col) {
@@ -708,29 +796,30 @@ fn draw_row(
             let open = state.menu == Some((row, col));
             if is_cursor || open || ui.rect_contains_pointer(cell) {
                 let b = Rect::from_min_size(
-                    egui::pos2(cell.right() - 22.0, cell.top() + 4.0),
-                    egui::vec2(18.0, ROW_H - 8.0),
+                    egui::pos2(cell.right() - 23.0, cell.top() + 4.0),
+                    egui::vec2(20.0, ROW_H - 8.0),
                 );
-                ui.scope_builder(UiBuilder::new().max_rect(b), |ui| {
-                    let m = ui.menu_button("  ", |ui| pick(ui, actions));
-                    if m.inner.is_some() {
-                        state.menu = Some((row, col));
-                    } else if open {
-                        state.menu = None;
-                    }
-                    let r = m.response;
-                    // A small down arrow (the default fonts have no glyph for it).
-                    let c = r.rect.center();
-                    ui.painter().add(egui::Shape::convex_polygon(
-                        vec![
-                            egui::pos2(c.x - 4.0, c.y - 2.0),
-                            egui::pos2(c.x + 4.0, c.y - 2.0),
-                            egui::pos2(c.x, c.y + 3.0),
-                        ],
-                        theme::MUTED,
-                        egui::Stroke::NONE,
-                    ));
-                });
+                let r = ui.interact(b, id.with(("choose", row, col)), Sense::click());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Choose"));
+                let lit = open || r.hovered();
+                let p = ui.painter();
+                p.rect_filled(
+                    b,
+                    crate::ui_kit::r::S,
+                    if lit { theme::ACCENT } else { theme::ACCENT_BG },
+                );
+                ui_buttons::paint(
+                    p,
+                    b.shrink(5.5),
+                    Icon::Down,
+                    if lit { theme::ON_BRAND } else { c::TEXT_STRONG },
+                );
+                let shown = egui::Popup::menu(&r).show(|ui| pick(ui, actions));
+                if shown.is_some() {
+                    state.menu = Some((row, col));
+                } else if open {
+                    state.menu = None;
+                }
             }
             resp.context_menu(|ui| {
                 pick(ui, actions);
@@ -799,6 +888,7 @@ fn edit_cell(ui: &mut Ui, state: &mut TableState, view: &TableView, cell: Rect) 
         .margin(egui::Margin::symmetric(5, 4))
         .desired_width(cell.width() - 2.0);
     let resp = ui.put(cell.shrink(1.0), te);
+    state.edit_rect = Some(resp.rect.expand(1.0));
     if e.start {
         resp.request_focus();
         // Cursor at the end of the text.

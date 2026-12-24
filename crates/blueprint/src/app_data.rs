@@ -4,20 +4,57 @@
 use crate::app::App;
 use crate::table::{self, Action, TableView};
 use crate::theme;
-use bp_core::grid::{self, Grid};
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::sp;
+use bp_core::grid::{self, ColKind, Grid};
 use bp_core::model::Meta;
 use bp_core::sheet::Sheet;
-use egui::RichText;
+
+/// How every table is edited (behind the info symbol of its page).
+pub(crate) const TABLE_HELP: &str =
+    "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · Cmd/Ctrl+Enter adds a row, Cmd/Ctrl+Backspace deletes the selected ones · drag the row number to reorder";
 
 /// A text field of the production data.
 type MetaField = fn(&mut Meta) -> &mut String;
 
 impl App {
     pub(crate) fn production_page(&mut self, ui: &mut egui::Ui) {
+        theme::page_head(ui, Icon::File, "Production", "", "", |_| {});
+        ui.add_space(sp::S);
+        let mut export = false;
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width((ui.available_width() - sp::S).min(680.0));
+                theme::card(
+                    ui,
+                    Icon::Text,
+                    "Title block",
+                    "Printed in the head and foot of every plan.",
+                    |ui| self.meta_fields(ui),
+                );
+                ui.add_space(sp::M);
+                theme::card(
+                    ui,
+                    Icon::Link,
+                    "For the live tools",
+                    "Channel names, the patch, the mic plan per scene and the DCAs as one exchange file that Show Master and the other Showtime Suite tools can read.",
+                    |ui| {
+                        export = ui
+                            .add(button(Icon::Export, "Export exchange file…"))
+                            .clicked();
+                    },
+                );
+            });
+        if export {
+            if let Some(path) = self.pick_exchange() {
+                self.export_exchange(&path);
+            }
+        }
+    }
+
+    fn meta_fields(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = self.doc.as_mut() else { return };
-        ui.heading("Production");
-        ui.label(RichText::new("Printed in the head and foot of every plan.").color(theme::MUTED));
-        ui.add_space(10.0);
         let meta = doc.project.meta.clone();
         let fields: [(&str, &str, MetaField, bool); 5] = [
             ("production", "Production", |m| &mut m.production, false),
@@ -28,10 +65,13 @@ impl App {
         ];
         egui::Grid::new("meta")
             .num_columns(2)
-            .spacing([14.0, 10.0])
+            .min_col_width(84.0)
+            .spacing([sp::M, 8.0])
             .show(ui, |ui| {
                 for (key, label, get, multi) in fields {
-                    ui.label(RichText::new(label).color(theme::MUTED));
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        theme::field(ui, label)
+                    });
                     let mut m = meta.clone();
                     let value = get(&mut m);
                     let before = value.clone();
@@ -40,7 +80,8 @@ impl App {
                     } else {
                         egui::TextEdit::singleline(value)
                     };
-                    ui.add(te.desired_width(460.0).id_salt(("meta", key)));
+                    let w = (ui.available_width() - 4.0).min(520.0);
+                    ui.add(te.desired_width(w).id_salt(("meta", key)));
                     if *value != before {
                         let new = value.clone();
                         doc.edit(&format!("meta:{key}"), |p| *get(&mut p.meta) = new);
@@ -48,22 +89,6 @@ impl App {
                     ui.end_row();
                 }
             });
-        ui.add_space(24.0);
-        ui.label(
-            RichText::new("For the live tools")
-                .small()
-                .color(theme::MUTED),
-        );
-        ui.label(
-            RichText::new("Channel names, the patch, the mic plan per scene and the DCAs as one exchange file that Show Master and the other Showtime Suite tools can read.")
-                .color(theme::MUTED),
-        );
-        ui.add_space(4.0);
-        if ui.button("Export exchange file…").clicked() {
-            if let Some(path) = self.pick_exchange() {
-                self.export_exchange(&path);
-            }
-        }
     }
 
     fn pick_exchange(&self) -> Option<std::path::PathBuf> {
@@ -110,10 +135,13 @@ impl App {
     }
 
     pub(crate) fn sheet_page(&mut self, ui: &mut egui::Ui, sheet: Sheet) {
-        theme::title_with_help(
+        theme::page_head(
             ui,
+            crate::app::sheet_icon(sheet),
             sheet.title(),
-            "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · drag the row number to reorder",
+            "",
+            TABLE_HELP,
+            |_| {},
         );
         ui.add_space(6.0);
         let hint = format!(
@@ -143,10 +171,12 @@ impl App {
         let selected = state.selected.len();
         let cursor = state.cursor.0;
         let mut tool = None;
-        ui.horizontal(|ui| {
+        // Tables worked out from others have their export in the page head.
+        if add.is_some() {
+            ui.horizontal(|ui| {
             if let (Some(noun), true) = (add, editable) {
                 if ui
-                    .button(format!("Add {noun}"))
+                    .add(button(Icon::Plus, format!("Add {noun}")).small())
                     .on_hover_text("Insert a row below the cursor (Cmd/Ctrl+Enter)")
                     .clicked()
                 {
@@ -154,7 +184,7 @@ impl App {
                     actions.push(Action::Insert { at });
                 }
                 if ui
-                    .add_enabled(len > 0 && selected > 0, egui::Button::new("Delete"))
+                    .add_enabled(len > 0 && selected > 0, theme::remove("Delete"))
                     .on_hover_text("Delete the selected rows (Cmd/Ctrl+Backspace)")
                     .clicked()
                 {
@@ -164,16 +194,12 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(len > 0, egui::Button::new("Export CSV…"))
-                    .on_hover_text("The table as a CSV file for Excel, Numbers or another program")
-                    .clicked()
-                {
+                if csv_button(ui, len > 0) {
                     tool = Some(false);
                 }
                 if editable
                     && ui
-                        .button("Import…")
+                        .add(button(Icon::Import, "Import…").quiet().small())
                         .on_hover_text("Add rows from a CSV, TSV, text or spreadsheet file (XLSX, XLS, ODS); you choose which column goes where")
                         .clicked()
                 {
@@ -181,7 +207,8 @@ impl App {
                 }
             });
         });
-        ui.add_space(4.0);
+            ui.add_space(4.0);
+        }
         match tool {
             Some(true) => {
                 if let Some(path) = self.pick_import() {
@@ -225,6 +252,13 @@ impl App {
         }
     }
 
+    /// The CSV export of a table without a toolbar of its own.
+    pub(crate) fn save_csv(&mut self, grid: &dyn Grid) {
+        if let Some(path) = self.pick_csv(grid) {
+            self.export_csv(grid, &path);
+        }
+    }
+
     /// Apply a table action to the project (one undo step each, typing in a
     /// cell merges).
     pub fn apply(&mut self, grid: &dyn Grid, action: Action) {
@@ -265,7 +299,16 @@ impl App {
                 doc.seal();
                 let row = doc.edit("insert", |p| grid.insert(p, at));
                 doc.seal();
-                state.edit_new(row, 0);
+                // The first empty text (a number or a type is there already).
+                let p = &doc.project;
+                let cols = grid.columns(p);
+                let text = |c: &usize| cols[*c].kind == ColKind::Text;
+                let col = (0..cols.len())
+                    .find(|c| text(c) && grid.text(p, row, *c).is_empty())
+                    .or_else(|| (0..cols.len()).find(text))
+                    .or_else(|| (0..cols.len()).find(|c| cols[*c].kind != ColKind::Fixed))
+                    .unwrap_or(0);
+                state.edit(row, col, grid.text(p, row, col));
             }
             Action::Delete { rows } => {
                 if !grid.editable_rows() {
@@ -296,4 +339,11 @@ impl App {
             self.notify(m, true);
         }
     }
+}
+
+/// "Export CSV…", quiet; whether it was clicked.
+pub(crate) fn csv_button(ui: &mut egui::Ui, enabled: bool) -> bool {
+    ui.add_enabled(enabled, button(Icon::Export, "Export CSV…").quiet().small())
+        .on_hover_text("The table as a CSV file for Excel, Numbers or another program")
+        .clicked()
 }

@@ -2,17 +2,17 @@
 //! stage editor for stage plots).
 
 use crate::app::{App, Page};
+use crate::app_data::TABLE_HELP;
 use crate::app_setlist::parsed_field;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, Status};
 use bp_core::model::Id;
 use bp_core::plan_grid::{Part, PlanGrid};
 use bp_core::plans::{add_cast, refresh_packlist, run_times, PlanKind, PlanType};
 use bp_core::time::{format_clock, format_number, parse_number};
 use bp_print::Doc;
 use egui::RichText;
-
-const TABLE_HELP: &str =
-    "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · drag the row number to reorder";
 
 impl App {
     /// A new plan of this kind, shown at once.
@@ -38,30 +38,34 @@ impl App {
             Print,
         }
         let mut act = None;
-        ui.horizontal(|ui| {
-            ui.heading(if plan.name.trim().is_empty() {
-                t.label()
-            } else {
-                plan.name.as_str()
-            });
-            ui.label(RichText::new(t.label()).small().color(theme::MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .button("Delete plan")
-                    .on_hover_text("Cmd/Ctrl+Z brings it back")
-                    .clicked()
-                {
-                    act = Some(Act::Delete);
-                }
-                if ui.button("Duplicate").clicked() {
-                    act = Some(Act::Duplicate);
-                }
-                if ui.button(RichText::new("Print…").strong()).clicked() {
-                    act = Some(Act::Print);
-                }
-            });
+        let name = match plan.name.trim() {
+            "" => t.label(),
+            n => n,
+        };
+        let kind = if name == t.label() { "" } else { t.label() };
+        let help = format!("{}\n\n{TABLE_HELP}", t.hint());
+        theme::page_head(ui, crate::app::plan_icon(t), name, kind, &help, |ui| {
+            if ui
+                .add(
+                    button(Icon::Trash, "Delete plan")
+                        .quiet()
+                        .color(theme::ERROR),
+                )
+                .on_hover_text("Cmd/Ctrl+Z brings it back")
+                .clicked()
+            {
+                act = Some(Act::Delete);
+            }
+            if ui
+                .add(button(Icon::Duplicate, "Duplicate").quiet())
+                .clicked()
+            {
+                act = Some(Act::Duplicate);
+            }
+            if ui.add(button(Icon::Print, "Print…").primary()).clicked() {
+                act = Some(Act::Print);
+            }
         });
-        ui.label(RichText::new(t.hint()).small().color(theme::MUTED));
         let Some(doc) = self.doc.as_mut() else { return };
         match act {
             Some(Act::Delete) => {
@@ -99,7 +103,7 @@ impl App {
             .show(ui, |ui| {
                 let mut name = plan.name.clone();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Name").color(theme::MUTED));
+                    theme::field(ui, "Name");
                     ui.add(
                         egui::TextEdit::singleline(&mut name)
                             .desired_width(300.0)
@@ -134,7 +138,7 @@ impl App {
         match &plan.kind {
             PlanKind::RunOfShow(r) => {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Date").color(theme::MUTED));
+                    theme::field(ui, "Date");
                     let mut date = r.date.clone();
                     ui.add(
                         egui::TextEdit::singleline(&mut date)
@@ -165,15 +169,13 @@ impl App {
                         );
                     }
                 });
-                ui.label(
-                    RichText::new("A row without a start time follows the row above.")
-                        .small()
-                        .color(theme::MUTED),
-                );
+                ui.label(theme::note(
+                    "A row without a start time follows the row above.",
+                ));
             }
             PlanKind::Contacts(_) => {
                 if ui
-                    .button("Add the cast")
+                    .add(button(Icon::User, "Add the cast").small())
                     .on_hover_text("Everyone from the cast who is not on the list yet")
                     .clicked()
                 {
@@ -188,10 +190,30 @@ impl App {
                 let mut count = false;
                 ui.horizontal(|ui| {
                     count = ui
-                        .button("Count from patch and mic plan")
+                        .add(button(Icon::Refresh, "Count from patch and mic plan").small())
                         .on_hover_text("Adds and updates the counted rows (cables, DI boxes, mics, stands, transmitters, capsules, batteries); your own rows and the packed marks stay")
                         .clicked();
-                    ui.label(RichText::new(format!("{packed} of {} packed", k.rows.len())).color(if packed == k.rows.len() && packed > 0 { theme::OK } else { theme::MUTED }));
+                    let text = format!("{packed} of {} packed", k.rows.len());
+                    if packed == k.rows.len() && packed > 0 {
+                        ui_kit::status(ui, Status::Ok, &text, ui_kit::ts::BODY);
+                    } else {
+                        ui.label(RichText::new(text).color(theme::MUTED));
+                        let (r, _) = ui.allocate_exact_size(
+                            egui::vec2(120.0, 6.0),
+                            egui::Sense::hover(),
+                        );
+                        let share = packed as f32 / k.rows.len().max(1) as f32;
+                        let p = ui.painter();
+                        p.rect_filled(r, ui_kit::r::S, ui_kit::c::BG3);
+                        p.rect_filled(
+                            egui::Rect::from_min_size(
+                                r.min,
+                                egui::vec2(r.width() * share, r.height()),
+                            ),
+                            ui_kit::r::S,
+                            theme::ACCENT,
+                        );
+                    }
                 });
                 if count {
                     doc.seal();
@@ -207,32 +229,38 @@ impl App {
             PlanKind::StagePlot(s) => {
                 let s = s.clone();
                 self.stage_settings(ui, id, &s);
-                self.stage_editor(ui, id, &s);
+                self.stage_editor(ui, id);
             }
             _ => {}
         }
 
         // The plan's tables (two of them: tabs).
         let parts = Part::of(&plan.kind);
-        let mut part = self
-            .plan_part
-            .get(&id)
-            .copied()
-            .filter(|p| parts.contains(p))
-            .unwrap_or(parts[0]);
+        let mut part = self.part_of(id).unwrap_or(parts[0]);
         if parts.len() > 1 {
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
                 for p in parts {
-                    ui.selectable_value(&mut part, *p, p.title());
+                    let icon = match p {
+                        Part::IcPeople => Icon::User,
+                        Part::IcChannels => Icon::Network,
+                        Part::Columns => Icon::Settings,
+                        _ => Icon::List,
+                    };
+                    if ui
+                        .add(button(icon, p.title()).selected(part == *p).small())
+                        .clicked()
+                    {
+                        part = *p;
+                    }
                 }
             });
             self.plan_part.insert(id, part);
         }
-        theme::help_mark(ui, TABLE_HELP);
         ui.add_space(4.0);
         let hint = match part {
             Part::IcPeople => "No one yet. First add the channels (tab \"Channels\"), then the people: type Talk or Listen under each channel.",
-            Part::StageItems => "Nothing on stage yet. Add symbols with the buttons above, or rows here.",
+            Part::StageItems => "Nothing on stage yet. Add symbols with the buttons beside the stage, or rows here.",
             Part::Rows => "No rows yet. Set up the columns (tab \"Columns\"), then add rows or paste them.",
             _ => "Empty. Click \"Add\" or paste rows from a spreadsheet (click here, then Cmd/Ctrl+V).",
         };
@@ -253,7 +281,9 @@ impl App {
                 ui.scope(|ui| {
                     ui.set_max_width(60.0);
                     if let Some(t) = parsed_field(ui, (key, id), &shown, "") {
-                        match parse_number(&t).filter(|x| *x > 0.0 && *x < 500.0) {
+                        match parse_number(&t).filter(|x| {
+                            *x >= bp_core::stage::MIN_GRID && *x <= bp_core::stage::MAX_SIZE
+                        }) {
                             Some(x) => {
                                 doc.edit(&format!("plan:{id}:{key}"), |p| {
                                     if let Some(PlanKind::StagePlot(s)) =
@@ -270,9 +300,7 @@ impl App {
                     }
                 });
             };
-            num(ui, "stage_w", "Stage width (m)", s.width, |s, v| {
-                s.width = v
-            });
+            num(ui, "stage_w", "Width (m)", s.width, |s, v| s.width = v);
             num(ui, "stage_d", "Depth (m)", s.depth, |s, v| s.depth = v);
             num(ui, "stage_g", "Grid (m)", s.grid, |s, v| s.grid = v);
             let mut g = s.show_grid;
@@ -283,13 +311,15 @@ impl App {
                     }
                 });
             }
-            ui.label(RichText::new("Front").color(theme::MUTED));
             let mut f = s.front.clone();
-            ui.add(
-                egui::TextEdit::singleline(&mut f)
-                    .desired_width(120.0)
-                    .id_salt(("stage_front", id)),
-            );
+            ui.horizontal(|ui| {
+                theme::field(ui, "Front");
+                ui.add(
+                    egui::TextEdit::singleline(&mut f)
+                        .desired_width(110.0)
+                        .id_salt(("stage_front", id)),
+                );
+            });
             if f != s.front {
                 doc.edit(&format!("plan:{id}:front"), |p| {
                     if let Some(PlanKind::StagePlot(s)) = p.plan_mut(id).map(|x| &mut x.kind) {

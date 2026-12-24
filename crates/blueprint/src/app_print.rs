@@ -3,6 +3,8 @@
 
 use crate::app::App;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, sp, Status};
 use bp_core::mic::MicView;
 use bp_core::model::Id;
 use bp_core::time::today;
@@ -40,6 +42,17 @@ impl Default for PrintState {
 }
 
 impl PrintState {
+    /// Another project: what belongs to its setlists and plans goes, the
+    /// paper and theme of the other prints stay.
+    pub(crate) fn new_project(&mut self) {
+        let mut opts = std::mem::take(&mut self.opts);
+        opts.retain(|d, _| !matches!(d, Doc::Setlist(_) | Doc::Plan(_)));
+        *self = PrintState {
+            opts,
+            ..PrintState::default()
+        };
+    }
+
     pub fn options(&self, p: &bp_core::model::Project, doc: Doc) -> Options {
         self.opts
             .get(&doc)
@@ -116,139 +129,134 @@ impl App {
         let current = self.print.doc;
         let mut opts = self.print.options(&doc.project, current);
         let mut pick = current;
+        let (mut export_pdf, mut export_png) = (false, false);
 
         egui::Panel::left("print_options")
             .resizable(false)
             .exact_size(270.0)
             .frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 14, top: 0, bottom: 0 }))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.heading("Print");
-                    ui.add_space(6.0);
-                    if ui
-                        .add(egui::Button::selectable(pick == Doc::Package, RichText::new("Production pack").strong()).min_size(egui::vec2(ui.available_width(), 28.0)))
-                        .on_hover_text("A cover with the contents and the prints you choose, in one PDF")
-                        .clicked()
-                    {
-                        pick = Doc::Package;
-                    }
-                    if pick == Doc::Package {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("IN THE PACK").small().color(theme::MUTED));
-                        let mut chosen = pack.clone();
-                        for (d, name) in &available {
-                            let mut on = chosen.contains(d);
-                            if ui.checkbox(&mut on, name.as_str()).changed() {
-                                if on {
-                                    chosen.push(*d);
-                                } else {
-                                    chosen.retain(|x| x != d);
-                                }
+                theme::page_head(ui, Icon::Print, "Print", "", "", |_| {});
+                ui.add_space(sp::XS);
+                // Paper, theme and the export stay in view; the list above scrolls.
+                let foot = egui::Panel::bottom("print_page")
+                    .resizable(false)
+                    .show_separator_line(false)
+                    .frame(egui::Frame::NONE);
+                foot.show(ui, |ui| {
+                    let half = (ui.available_width() - 4.0) / 2.0;
+                    theme::group(ui, "Page");
+                    ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                    ui.horizontal(|ui| {
+                        for x in Paper::ALL {
+                            let b = button(Icon::File, x.label()).small();
+                            if ui.add(b.selected(opts.paper == x)).clicked() {
+                                opts.paper = x;
                             }
                         }
-                        // In the order of the list.
-                        chosen.sort_by_key(|d| available.iter().position(|(x, _)| x == d));
-                        if chosen != pack {
-                            pack_changed = Some(chosen);
-                        }
-                        ui.label(RichText::new("Each print keeps its own paper and theme; the cover takes the page and theme below.").small().color(theme::MUTED));
-                    }
-                    ui.add_space(6.0);
-                    ui.label(RichText::new("MIC PLAN").small().color(theme::MUTED));
-                    for d in Doc::MIC {
-                        if ui
-                            .add(egui::Button::selectable(pick == d, d.title()).min_size(egui::vec2(ui.available_width(), 26.0)))
-                            .clicked()
-                        {
-                            pick = d;
-                        }
-                    }
-                    ui.add_space(6.0);
-                    ui.label(RichText::new("PATCH").small().color(theme::MUTED));
-                    for d in Doc::PATCH {
-                        if ui
-                            .add(egui::Button::selectable(pick == d, d.title()).min_size(egui::vec2(ui.available_width(), 26.0)))
-                            .clicked()
-                        {
-                            pick = d;
-                        }
-                    }
-                    if !lists.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new("SETLISTS").small().color(theme::MUTED));
-                    }
-                    for (id, name) in &lists {
-                        let d = Doc::Setlist(*id);
-                        if ui
-                            .add(egui::Button::selectable(pick == d, name.as_str()).min_size(egui::vec2(ui.available_width(), 26.0)))
-                            .clicked()
-                        {
-                            pick = d;
-                        }
-                    }
-                    if !plans.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new("MORE PLANS").small().color(theme::MUTED));
-                    }
-                    for (id, name, _) in &plans {
-                        let d = Doc::Plan(*id);
-                        if ui
-                            .add(egui::Button::selectable(pick == d, name.as_str()).min_size(egui::vec2(ui.available_width(), 26.0)))
-                            .clicked()
-                        {
-                            pick = d;
-                        }
-                    }
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("PAGE").small().color(theme::MUTED));
-                    ui.horizontal(|ui| {
-                        for p in Paper::ALL {
-                            ui.selectable_value(&mut opts.paper, p, p.label());
-                        }
                     });
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut opts.landscape, false, "Portrait");
-                        ui.selectable_value(&mut opts.landscape, true, "Landscape");
+                        for (land, icon, name) in [
+                            (false, Icon::File, "Portrait"),
+                            (true, Icon::Image, "Landscape"),
+                        ] {
+                            let b = button(icon, name).small().min_width(half);
+                            if ui.add(b.selected(opts.landscape == land)).clicked() {
+                                opts.landscape = land;
+                            }
+                        }
                     });
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("THEME").small().color(theme::MUTED));
-                    for t in pick.themes() {
-                        ui.radio_value(&mut opts.theme, *t, t.label_for(pick)).on_hover_text(t.hint(pick));
-                    }
+                    theme::group(ui, "Theme");
+                    ui.horizontal_wrapped(|ui| {
+                        for t in pick.themes() {
+                            ui.radio_value(&mut opts.theme, *t, t.label_for(pick))
+                                .on_hover_text(t.hint(pick));
+                        }
+                    });
                     if let Doc::Setlist(_) = pick {
-                        ui.label(
-                            RichText::new("The type is as large as fits on one page.").small().color(theme::MUTED),
-                        );
+                        ui.label(theme::note("The type is as large as fits on one page."));
                     }
                     if pick == Doc::MicPlot {
-                        ui.add_space(6.0);
-                        ui.checkbox(&mut opts.mark_changes, "Mark changes since the revision before");
+                        ui.checkbox(&mut opts.mark_changes, "Mark changes since the last revision");
                     }
                     if pick.has_revision() {
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("REVISION").small().color(theme::MUTED));
+                        theme::group(ui, "Revision");
                         self.revision_box(ui);
                     }
-                    ui.add_space(12.0);
-                    if ui
-                        .add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new("Export PDF…").strong()))
-                        .clicked()
-                    {
-                        if let Some(path) = self.pick_pdf(pick) {
-                            self.export_pdf(pick, &path);
-                        }
+                    ui.add_space(sp::S);
+                    let w = ui.available_width();
+                    export_pdf = ui
+                        .add(
+                            button(Icon::Export, "Export PDF…")
+                                .primary()
+                                .height(34.0)
+                                .min_width(w),
+                        )
+                        .clicked();
+                    let stage =
+                        matches!(pick, Doc::Plan(id) if plans.iter().any(|p| p.0 == id && p.2));
+                    if stage {
+                        export_png = ui
+                            .add(button(Icon::Image, "Export PNG…").quiet().min_width(w))
+                            .on_hover_text(
+                                "The first page as an image (300 dpi), e.g. for a rider or an email",
+                            )
+                            .clicked();
                     }
-                    let stage = matches!(pick, Doc::Plan(id) if plans.iter().any(|p| p.0 == id && p.2));
-                    if stage
-                        && ui
-                            .add_sized([ui.available_width(), 28.0], egui::Button::new("Export PNG…"))
-                            .on_hover_text("The first page as an image (300 dpi), e.g. for a rider or an email")
-                            .clicked()
-                    {
-                        if let Some(path) = self.pick_png(pick) {
-                            self.export_png(pick, &path);
+                });
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let mut row = |ui: &mut egui::Ui, d: Doc, icon: Icon, name: &str| {
+                        if theme::nav_row(ui, Some(icon), name, None, pick == d, None).clicked() {
+                            pick = d;
                         }
+                    };
+                    row(ui, Doc::Package, Icon::Folder, "Production pack");
+                    if current == Doc::Package {
+                        ui.indent("pack", |ui| {
+                            let mut chosen = pack.clone();
+                            for (d, name) in &available {
+                                let mut on = chosen.contains(d);
+                                if ui.checkbox(&mut on, name.as_str()).changed() {
+                                    if on {
+                                        chosen.push(*d);
+                                    } else {
+                                        chosen.retain(|x| x != d);
+                                    }
+                                }
+                            }
+                            // In the order of the list.
+                            chosen.sort_by_key(|d| available.iter().position(|(x, _)| x == d));
+                            if chosen != pack {
+                                pack_changed = Some(chosen);
+                            }
+                            ui.label(theme::note(
+                                "Each print keeps its own paper and theme; the cover takes the ones below.",
+                            ));
+                        });
                     }
+                    theme::group(ui, "Mic plan");
+                    for d in Doc::MIC {
+                        row(ui, d, print_icon(d), d.title());
+                    }
+                    theme::group(ui, "Patch");
+                    for d in Doc::PATCH {
+                        row(ui, d, print_icon(d), d.title());
+                    }
+                    if !lists.is_empty() {
+                        theme::group(ui, "Setlists");
+                    }
+                    for (id, name) in &lists {
+                        row(ui, Doc::Setlist(*id), Icon::Music, name);
+                    }
+                    if !plans.is_empty() {
+                        theme::group(ui, "More plans");
+                    }
+                    for (id, name, stage) in &plans {
+                        let icon = if *stage { Icon::Shape } else { Icon::Table };
+                        row(ui, Doc::Plan(*id), icon, name);
+                    }
+                    ui.add_space(sp::S);
                 });
             });
 
@@ -264,6 +272,17 @@ impl App {
                 .map_or(opts, |d| self.print.options(&d.project, pick));
         }
         self.print.opts.insert(pick, opts);
+        // With the options as they were just chosen.
+        if export_pdf {
+            if let Some(path) = self.pick_pdf(pick) {
+                self.export_pdf(pick, &path);
+            }
+        }
+        if export_png {
+            if let Some(path) = self.pick_png(pick) {
+                self.export_png(pick, &path);
+            }
+        }
 
         // Lay out again once things have settled.
         let key = (generation, pick, opts);
@@ -291,21 +310,30 @@ impl App {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
+            .frame(egui::Frame::NONE.inner_margin(egui::Margin {
+                left: 14,
+                ..egui::Margin::ZERO
+            }))
             .show(ui, |ui| self.preview_pages(ui));
     }
 
     fn revision_box(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = self.doc.as_mut() else { return };
         let r = &doc.project.mic.revision;
-        if r.number == 0 {
-            ui.label("Draft (no revision issued yet)");
+        let next = r.number.saturating_add(1);
+        let text = if r.number == 0 {
+            "Draft, none issued".to_string()
         } else {
-            ui.label(format!("Rev {} · {}", r.number, r.date));
-        }
-        let next = r.number + 1;
-        if ui
-            .button(format!("Issue Rev {next}"))
+            format!("Rev {} · {}", r.number, r.date)
+        };
+        let clicked = ui
+            .horizontal(|ui| {
+                let issue = ui.add(button(Icon::Flag, format!("Issue Rev {next}")).small());
+                ui.add(egui::Label::new(theme::note(text)).truncate());
+                issue
+            })
+            .inner;
+        if clicked
             .on_hover_text("Prints from now on carry the new revision and today's date. Changes after it are marked against this one.")
             .clicked()
         {
@@ -366,37 +394,38 @@ impl App {
             return;
         };
         if let Some(e) = &pv.error {
-            ui.label(RichText::new(e).color(theme::ERROR));
+            ui_kit::status(
+                ui,
+                Status::Error,
+                "This cannot be printed",
+                ui_kit::ts::BODY,
+            );
+            ui.label(e);
             return;
         }
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} page{} · laid out in {} ms",
-                    pv.total,
-                    if pv.total == 1 { "" } else { "s" },
-                    pv.took.as_millis()
-                ))
-                .small()
-                .color(theme::MUTED),
-            );
+            ui.label(theme::note(format!(
+                "{} page{} · laid out in {} ms",
+                pv.total,
+                if pv.total == 1 { "" } else { "s" },
+                pv.took.as_millis()
+            )));
             if pv.total > pv.pages.len() {
-                ui.label(
-                    RichText::new(format!("(preview shows the first {})", pv.pages.len()))
-                        .small()
-                        .color(theme::MUTED),
-                );
+                ui.label(theme::note(format!(
+                    "(preview shows the first {})",
+                    pv.pages.len()
+                )));
             }
             if let Some(f) = pv.fit {
-                ui.label(
-                    RichText::new(format!("· type fitted at {f:.1} pt"))
-                        .small()
-                        .color(theme::MUTED),
-                );
+                ui.label(theme::note(format!("· type fitted at {f:.1} pt")));
             }
         });
         for w in &pv.warnings {
-            ui.label(RichText::new(w).color(theme::WARN));
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(11.0, 14.0), egui::Sense::hover());
+                ui_kit::status_mark(ui.painter(), r, Status::Warn);
+                ui.add(egui::Label::new(RichText::new(w).color(theme::WARN)).wrap());
+            });
         }
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -553,5 +582,26 @@ impl App {
                 false
             }
         }
+    }
+}
+
+/// The symbol of a print: that of the page it comes from.
+fn print_icon(d: Doc) -> Icon {
+    match d {
+        Doc::MicPlot => Icon::Grid,
+        Doc::MicCards => Icon::User,
+        Doc::SwapList => Icon::Refresh,
+        Doc::Frequencies => Icon::Sound,
+        Doc::DcaSheet => Icon::Settings,
+        Doc::BatteryPlan => Icon::Power,
+        Doc::InputList => Icon::Import,
+        Doc::StageboxPlan => Icon::Screen,
+        Doc::OutputList => Icon::Export,
+        Doc::MonitorList => Icon::Sound,
+        Doc::PackList => Icon::List,
+        Doc::Labels => Icon::Text,
+        Doc::Setlist(_) => Icon::Music,
+        Doc::Plan(_) => Icon::Table,
+        Doc::Package => Icon::Folder,
     }
 }

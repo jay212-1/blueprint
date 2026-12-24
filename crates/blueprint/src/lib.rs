@@ -16,6 +16,7 @@ mod open_files;
 pub mod settings;
 pub mod table;
 pub mod theme;
+pub mod ui_buttons;
 pub mod ui_kit;
 
 pub use app::{App, Page};
@@ -50,6 +51,7 @@ impl eframe::App for Window {
     }
 
     fn on_exit(&mut self) {
+        self.0.on_exit();
         self.1.write(true);
     }
 }

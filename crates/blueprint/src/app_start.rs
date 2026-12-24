@@ -5,6 +5,8 @@
 
 use crate::app::App;
 use crate::theme;
+use crate::ui_buttons::{self, button, Icon};
+use crate::ui_kit::{self, c, r, sp, ts, Status};
 use egui::{
     pos2, Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke,
     TextureHandle, Vec2,
@@ -20,17 +22,17 @@ pub struct StartState {
     /// The folder the project folder goes into.
     pub location: PathBuf,
     pub error: Option<String>,
+    /// The name field still has to take the focus.
+    focus: bool,
     banner: Option<TextureHandle>,
 }
 
 const BLUE: Color32 = theme::BRAND;
 const TEXT: Color32 = theme::TEXT;
 const MUTED: Color32 = theme::MUTED;
-const LINE: Color32 = Color32::from_rgb(44, 49, 58);
-/// A card on the start screen: dark glass, a stroke that lights up on hover.
-const GLASS: Color32 = Color32::from_rgba_premultiplied(14, 17, 23, 228);
-/// Ink on the blue buttons.
-const ON_BLUE: Color32 = Color32::from_rgb(4, 16, 32);
+const LINE: Color32 = c::LINE;
+/// Quiet texts straight on the picture: bright enough over its lines.
+const ON_PICTURE: Color32 = Color32::from_rgb(190, 198, 210);
 /// Most projects shown under "Recent".
 const RECENT: usize = 8;
 
@@ -86,6 +88,7 @@ impl App {
     /// Open the new-project form on the start screen.
     pub(crate) fn open_new_form(&mut self) {
         self.start.form = true;
+        self.start.focus = true;
         self.start.error = None;
         self.start.name.clear();
         if self.start.location.as_os_str().is_empty() {
@@ -127,7 +130,13 @@ impl App {
             self.settings.save();
         } else {
             self.doc = None;
+            self.start.form = true;
             self.start.error = Some(format!("Could not save {}.", path.display()));
+            // The folder just made is in the way of the next try (only
+            // removed while it is empty).
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
         }
     }
 
@@ -172,13 +181,13 @@ impl App {
             let (r, _) = ui.allocate_exact_size(Vec2::splat(46.0), Sense::hover());
             blueprint_mark(ui.painter(), r);
             ui.add_space(8.0);
-            ui.label(RichText::new("Blueprint").size(46.0).strong().color(TEXT));
+            ui.label(RichText::new("Blueprint").size(46.0).color(c::TEXT_STRONG));
         });
         ui.add_space(2.0);
         ui.label(
             RichText::new("Planning for live shows")
                 .size(18.0)
-                .color(Color32::from_rgb(196, 200, 210)),
+                .color(c::TEXT),
         );
         ui.add_space(4.0);
         ui.label(
@@ -186,8 +195,8 @@ impl App {
                 "Version {}  ·  Mic plots, setlists, patch, stage plots  ·  Print-ready PDF",
                 env!("CARGO_PKG_VERSION")
             ))
-            .size(12.5)
-            .color(MUTED),
+            .size(ts::META)
+            .color(ON_PICTURE),
         );
         ui.add_space((inner.height() * 0.06).clamp(16.0, 48.0));
 
@@ -207,31 +216,24 @@ impl App {
             pos2(inner.left(), y),
             egui::Align2::LEFT_CENTER,
             "Drop a .blueprint file anywhere to open it",
-            egui::FontId::proportional(12.5),
-            MUTED,
+            egui::FontId::proportional(ts::META),
+            ON_PICTURE,
         );
         let demos = Rect::from_min_max(
-            pos2(inner.center().x, y - 12.0),
-            pos2(inner.right(), y + 12.0),
+            pos2(inner.center().x, y - 13.0),
+            pos2(inner.right(), y + 13.0),
         );
         let mut foot = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(demos)
                 .layout(Layout::right_to_left(Align::Center)),
         );
-        foot.spacing_mut().item_spacing.x = 14.0;
+        foot.spacing_mut().item_spacing.x = sp::S;
         let link = |ui: &mut egui::Ui, text: &str, hint: &str| {
-            ui.add(
-                egui::Button::new(
-                    RichText::new(text)
-                        .size(12.5)
-                        .color(Color32::from_rgb(170, 190, 215)),
-                )
-                .frame(false),
-            )
-            .on_hover_text(hint)
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
+            ui.add(button(Icon::Play, text).quiet().small())
+                .on_hover_text(hint)
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
         };
         if link(
             &mut foot,
@@ -243,66 +245,74 @@ impl App {
         if link(&mut foot, "Demo musical", "\"The Lighthouse Keeper\": 12 performers, 15 scenes, 16 transmitters, swaps and casts of the day") {
             self.open_demo();
         }
-        foot.label(RichText::new("Try:").size(12.5).color(MUTED));
+        foot.label(RichText::new("Try:").size(ts::META).color(ON_PICTURE));
     }
 
     fn start_home(&mut self, ui: &mut egui::Ui) {
-        let gap = 16.0;
+        let gap = sp::M;
         let w = ((ui.available_width() - 2.0 * gap) / 3.0).clamp(190.0, 300.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            if action_card(ui, w, Icon::New, "New project", "A folder for the production with its project file. Prints and exports go there too.", true)
+            if action_card(ui, w, Icon::Plus, "New project", "A folder for the production with its project file. Prints and exports go there too.", true)
                 .clicked()
             {
                 self.open_new_form();
             }
-            if action_card(ui, w, Icon::Open, "Open project", "A .blueprint file from this computer, a USB stick or a shared folder.", false).clicked() {
+            if action_card(ui, w, Icon::Folder, "Open project", "A .blueprint file from this computer, a USB stick or a shared folder.", false).clicked() {
                 self.open(None);
             }
             if self.untitled_recovery.is_some()
-                && action_card(ui, w, Icon::Recover, "Recover", "An untitled project was not saved last time. Continue where it stopped.", false)
+                && action_card(ui, w, Icon::Refresh, "Recover", "An untitled project was not saved last time. Continue where it stopped.", false)
                     .clicked()
             {
                 self.recover_untitled();
             }
         });
+        if self.untitled_recovery.is_some() {
+            ui.add_space(sp::S);
+            // Under its card.
+            ui.horizontal(|ui| {
+                ui.add_space(2.0 * (w + gap));
+                if ui.add(theme::remove("Discard…")).clicked() {
+                    self.ask_discard_recovery();
+                }
+            });
+        }
 
         let recent: Vec<PathBuf> = self.settings.recent.iter().take(RECENT).cloned().collect();
         if recent.is_empty() {
             return;
         }
-        ui.add_space(28.0);
+        ui.add_space(sp::XL);
         let width = 3.0 * w + 2.0 * gap;
-        ui.horizontal(|ui| {
-            ui.set_width(width);
-            ui.label(
-                RichText::new("Recent projects")
-                    .size(12.0)
-                    .strong()
-                    .color(MUTED),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new("Clear list").size(12.0).color(MUTED))
-                            .frame(false),
-                    )
-                    .clicked()
-                {
-                    self.settings.recent.clear();
-                    self.settings.save();
-                }
+        let head = Vec2::new(width, ui_buttons::H_SMALL);
+        ui.allocate_ui_with_layout(head, Layout::right_to_left(Align::Center), |ui| {
+            if ui
+                .add(button(Icon::Close, "Clear list").quiet().small())
+                .clicked()
+            {
+                self.settings.recent.clear();
+                self.settings.save();
+            }
+            let rest = ui.available_size_before_wrap();
+            ui.allocate_ui_with_layout(rest, Layout::left_to_right(Align::Center), |ui| {
+                ui.label(
+                    RichText::new("Recent projects")
+                        .size(ts::TITLE)
+                        .color(c::TEXT_STRONG),
+                );
             });
         });
         ui.add_space(6.0);
         let mut open = None;
         Frame::new()
-            .fill(GLASS)
+            .fill(c::BG1)
             .stroke(Stroke::new(1.0, LINE))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::same(6))
+            .corner_radius(CornerRadius::same(r::M))
+            .inner_margin(Margin::same(1))
             .show(ui, |ui| {
-                ui.set_width(width - 12.0);
+                ui.set_width(width - 4.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let rows = ((ui.available_height() - 40.0) / 44.0).floor().max(1.0) as usize;
                 for p in recent.iter().take(rows) {
                     if recent_row(ui, p).clicked() {
@@ -323,8 +333,13 @@ impl App {
     fn new_form(&mut self, ui: &mut egui::Ui) {
         let dialogs = self.dialogs;
         let mut go = false;
+        let mut enter = false;
         form_card(ui, |ui| {
-            ui.label(RichText::new("New project").size(24.0).strong().color(TEXT));
+            ui.label(
+                RichText::new("New project")
+                    .size(ts::HEADING)
+                    .color(c::TEXT_STRONG),
+            );
             ui.label(
                 RichText::new(
                     "Blueprint makes a folder for the production with the project file in it. Keep logos, \
@@ -345,17 +360,21 @@ impl App {
                         .add(
                             egui::TextEdit::singleline(&mut st.name)
                                 .hint_text("e.g. Summer Tour 2027")
+                                .margin(egui::Margin::symmetric(8, 5))
                                 .desired_width(360.0),
                         )
                         .labelled_by(l.id);
-                    if st.name.is_empty() && !r.has_focus() && !r.lost_focus() {
+                    if std::mem::take(&mut st.focus) {
                         r.request_focus();
                     }
+                    // Enter in the name makes the project (on a button it
+                    // presses that button).
+                    enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.end_row();
                     ui.label(RichText::new("Location").color(MUTED));
                     ui.horizontal(|ui| {
                         path_field(ui, &st.location, "No place chosen");
-                        if ui.button("Choose…").clicked() && dialogs {
+                        if ui.add(button(Icon::Folder, "Choose…").quiet()).clicked() && dialogs {
                             let mut d = rfd::FileDialog::new();
                             if st.location.is_dir() {
                                 d = d.set_directory(&st.location);
@@ -371,49 +390,39 @@ impl App {
             if !clean_name(&st.name).is_empty() && !st.location.as_os_str().is_empty() {
                 ui.label(
                     RichText::new(format!("Creates  {}", st.project_file().display()))
-                        .size(12.5)
+                        .size(ts::META)
                         .color(MUTED),
                 );
             }
             let problem = st.problem();
             ui.add_space(14.0);
             if let Some(e) = &st.error {
-                ui.label(RichText::new(e).color(theme::ERROR));
+                ui.horizontal_wrapped(|ui| {
+                    ui_kit::status(ui, Status::Error, "Not made:", ts::BODY);
+                    ui.label(e);
+                });
                 ui.add_space(6.0);
             }
             ui.horizontal(|ui| {
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new("Cancel").size(15.0))
-                            .corner_radius(8)
-                            .min_size(Vec2::new(110.0, 38.0)),
+                go = ui
+                    .add_enabled(
+                        problem.is_none(),
+                        button(Icon::Plus, "Create project").primary().height(34.0),
                     )
+                    .clicked();
+                if ui
+                    .add(button(Icon::Close, "Cancel").quiet().height(34.0))
                     .clicked()
                 {
                     st.form = false;
                     st.error = None;
                 }
-                ui.add_space(6.0);
-                go = ui
-                    .add_enabled(
-                        problem.is_none(),
-                        egui::Button::new(
-                            RichText::new("Create project")
-                                .size(15.0)
-                                .strong()
-                                .color(ON_BLUE),
-                        )
-                        .fill(BLUE)
-                        .corner_radius(8)
-                        .min_size(Vec2::new(180.0, 38.0)),
-                    )
-                    .clicked();
                 if let Some(p) = &problem {
                     ui.add_space(8.0);
                     ui.label(RichText::new(p).color(MUTED));
                 }
             });
-            go |= problem.is_none() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            go |= problem.is_none() && enter;
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 st.form = false;
                 st.error = None;
@@ -429,22 +438,21 @@ impl App {
 
 fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
     Frame::new()
-        .fill(color.gamma_multiply(0.12))
+        .fill(c::dim(color))
         .stroke(Stroke::new(1.0, color))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CornerRadius::same(r::M))
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).color(TEXT));
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
+                ui_buttons::paint(ui.painter(), r, Icon::Warning, color);
+                ui.add(egui::Label::new(RichText::new(text).color(c::TEXT_STRONG)).wrap());
+            });
         });
 }
 
-#[derive(Clone, Copy)]
-enum Icon {
-    New,
-    Open,
-    Recover,
-}
-
+/// What the start screen offers: a button of the suite drawn large, the
+/// symbol block on the left, the title and what it does beside it.
 fn action_card(
     ui: &mut egui::Ui,
     w: f32,
@@ -453,100 +461,63 @@ fn action_card(
     about: &str,
     primary: bool,
 ) -> egui::Response {
-    let h = 168.0;
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(w, h), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(w, 112.0), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-    let hot = r.hovered();
+    let hot = r.hovered() || r.has_focus();
     let p = ui.painter();
-    let stroke = if primary {
-        BLUE.gamma_multiply(if hot { 1.0 } else { 0.7 })
-    } else if hot {
-        Color32::from_rgb(90, 98, 112)
-    } else {
-        LINE
+    let radius = CornerRadius::same(ui_kit::r::M);
+    p.rect_filled(rect, radius, if hot { c::BG3 } else { c::BG2 });
+    let block = Rect::from_min_size(rect.min, Vec2::new(52.0, rect.height()));
+    let (fill, ink) = match (primary, hot) {
+        (true, false) => (BLUE, theme::ON_BRAND),
+        (true, true) => (ui_kit::mix(BLUE, Color32::WHITE, 0.10), theme::ON_BRAND),
+        (false, false) => (theme::ACCENT_BG, theme::ACCENT_TEXT),
+        (false, true) => (
+            ui_kit::mix(theme::ACCENT_BG, BLUE, 0.25),
+            theme::ACCENT_TEXT,
+        ),
     };
-    p.rect(
+    let left = CornerRadius {
+        ne: 0,
+        se: 0,
+        ..radius
+    };
+    p.rect_filled(block, left, fill);
+    ui_buttons::paint(
+        p,
+        Rect::from_center_size(block.center(), Vec2::splat(22.0)),
+        icon,
+        ink,
+    );
+    p.rect_stroke(
         rect,
-        CornerRadius::same(14),
-        if hot {
-            Color32::from_rgba_premultiplied(24, 28, 36, 236)
-        } else {
-            GLASS
-        },
-        Stroke::new(if primary { 1.5 } else { 1.0 }, stroke),
+        radius,
+        Stroke::new(1.0, if primary || hot { BLUE } else { c::LINE_STRONG }),
         egui::StrokeKind::Inside,
     );
-    let tile = Rect::from_min_size(rect.min + Vec2::new(20.0, 20.0), Vec2::splat(40.0));
-    p.rect_filled(
-        tile,
-        CornerRadius::same(10),
-        if primary {
-            BLUE
-        } else {
-            Color32::from_rgb(40, 45, 54)
-        },
-    );
-    let ink = if primary { ON_BLUE } else { TEXT };
-    draw_icon(p, tile.shrink(11.0), icon, ink);
+    let x = block.right() + 14.0;
     p.text(
-        rect.min + Vec2::new(20.0, 78.0),
+        pos2(x, rect.top() + 13.0),
         egui::Align2::LEFT_TOP,
         title,
-        egui::FontId::proportional(18.0),
-        TEXT,
+        egui::FontId::proportional(ts::TITLE),
+        c::TEXT_STRONG,
     );
     let galley = p.layout(
         about.to_string(),
-        egui::FontId::proportional(13.0),
-        MUTED,
-        w - 40.0,
+        egui::FontId::proportional(ts::META),
+        c::TEXT2,
+        rect.right() - 12.0 - x,
     );
-    p.galley(rect.min + Vec2::new(20.0, 106.0), galley, MUTED);
+    p.galley(pos2(x, rect.top() + 40.0), galley, c::TEXT2);
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn draw_icon(p: &egui::Painter, r: Rect, icon: Icon, ink: Color32) {
-    let s = Stroke::new(2.2, ink);
-    match icon {
-        Icon::New => {
-            p.line_segment([r.center_top(), r.center_bottom()], s);
-            p.line_segment([r.left_center(), r.right_center()], s);
-        }
-        Icon::Open => {
-            let body = Rect::from_min_max(r.min + Vec2::new(0.0, 4.0), r.max);
-            p.rect_stroke(body, CornerRadius::same(2), s, egui::StrokeKind::Middle);
-            p.line_segment(
-                [r.min + Vec2::new(0.0, 4.0), r.min + Vec2::new(6.0, 0.0)],
-                s,
-            );
-            p.line_segment(
-                [r.min + Vec2::new(6.0, 0.0), r.min + Vec2::new(10.0, 4.0)],
-                s,
-            );
-        }
-        Icon::Recover => {
-            // A circular arrow.
-            let c = r.center();
-            let rad = r.width() / 2.0;
-            let pts: Vec<egui::Pos2> = (0..=20)
-                .map(|i| {
-                    let a = std::f32::consts::PI * (0.25 + 1.5 * i as f32 / 20.0);
-                    pos2(c.x + rad * a.cos(), c.y - rad * a.sin())
-                })
-                .collect();
-            let end = pts[pts.len() - 1];
-            p.add(egui::Shape::line(pts, s));
-            p.line_segment([end, end + Vec2::new(5.0, 0.0)], s);
-            p.line_segment([end, end + Vec2::new(0.0, -5.0)], s);
-        }
-    }
-}
-
 /// The app icon: a blue sheet with a grid and a stage drawn on it.
-fn blueprint_mark(p: &egui::Painter, r: Rect) {
+pub(crate) fn blueprint_mark(p: &egui::Painter, r: Rect) {
     p.rect(
         r,
-        CornerRadius::same(10),
+        CornerRadius::same((r.width() * 0.2) as u8),
         Color32::from_rgb(20, 23, 28),
         Stroke::new(1.0, Color32::from_rgb(42, 47, 56)),
         egui::StrokeKind::Inside,
@@ -554,14 +525,17 @@ fn blueprint_mark(p: &egui::Painter, r: Rect) {
     let u = r.width() / 1024.0;
     let at = |x: f32, y: f32| pos2(r.left() + x * u, r.top() + y * u);
     let sheet = Rect::from_min_max(at(232.0, 232.0), at(792.0, 792.0));
-    p.rect_filled(sheet, CornerRadius::same(4), Color32::from_rgb(29, 95, 160));
-    let grid = Stroke::new(0.8, Color32::from_rgb(56, 152, 236));
+    p.rect_filled(sheet, CornerRadius::same(2), Color32::from_rgb(29, 95, 160));
+    let grid = Stroke::new((r.width() / 57.0).max(0.4), Color32::from_rgb(56, 152, 236));
     for k in 1..5 {
         let v = 232.0 + 112.0 * k as f32;
         p.line_segment([at(232.0, v), at(792.0, v)], grid);
         p.line_segment([at(v, 232.0), at(v, 792.0)], grid);
     }
-    let ink = Stroke::new(2.4, Color32::from_rgb(234, 243, 253));
+    let ink = Stroke::new(
+        (r.width() / 19.0).max(1.2),
+        Color32::from_rgb(234, 243, 253),
+    );
     p.add(egui::Shape::line(
         vec![
             at(312.0, 640.0),
@@ -593,17 +567,20 @@ fn recent_row(ui: &mut egui::Ui, p: &Path) -> egui::Response {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let there = p.is_file();
     let painter = ui.painter();
-    if r.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(30, 35, 44));
+    if r.hovered() || r.has_focus() {
+        painter.rect_filled(rect, CornerRadius::ZERO, theme::ACCENT_BG);
+        ui_kit::row_edge(painter, rect, BLUE);
     }
-    let dot = pos2(rect.left() + 18.0, rect.center().y);
-    painter.circle_filled(dot, 4.0, if there { BLUE } else { LINE });
-    painter.text(
-        pos2(rect.left() + 34.0, rect.center().y - 8.0),
-        egui::Align2::LEFT_CENTER,
-        &name,
-        egui::FontId::proportional(15.0),
-        if there { TEXT } else { MUTED },
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::GRID),
+    );
+    ui_buttons::paint(
+        painter,
+        Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(16.0)),
+        if there { Icon::File } else { Icon::Warning },
+        if there { BLUE } else { theme::WARN },
     );
     let place = p
         .parent()
@@ -614,13 +591,28 @@ fn recent_row(ui: &mut egui::Ui, p: &Path) -> egui::Response {
     } else {
         format!("Missing - {place}")
     };
-    painter.text(
-        pos2(rect.left() + 34.0, rect.center().y + 9.0),
-        egui::Align2::LEFT_CENTER,
-        place,
-        egui::FontId::proportional(12.0),
-        MUTED,
+    // Cut before the date.
+    let line = |text: &str, size: f32, color: Color32, y: f32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            text.to_owned(),
+            egui::FontId::proportional(size),
+            color,
+        );
+        job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 200.0).max(40.0));
+        let g = painter.layout_job(job);
+        painter.galley(
+            pos2(rect.left() + 40.0, rect.center().y + y - g.size().y / 2.0),
+            g,
+            color,
+        );
+    };
+    line(
+        &name,
+        ts::BODY,
+        if there { c::TEXT_STRONG } else { MUTED },
+        -8.0,
     );
+    line(&place, ts::META, MUTED, 9.0);
     let when = std::fs::metadata(p)
         .and_then(|m| m.modified())
         .ok()
@@ -650,7 +642,7 @@ fn path_field(ui: &mut egui::Ui, p: &Path, empty: &str) {
     Frame::new()
         .fill(theme::BG)
         .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::same(r::M))
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.set_width(300.0);
@@ -662,10 +654,10 @@ fn path_field(ui: &mut egui::Ui, p: &Path, empty: &str) {
 
 fn form_card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     Frame::new()
-        .fill(Color32::from_rgba_premultiplied(16, 19, 25, 242))
-        .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(CornerRadius::same(16))
-        .inner_margin(Margin::symmetric(28, 24))
+        .fill(c::BG2)
+        .stroke(Stroke::new(1.0, c::LINE_STRONG))
+        .corner_radius(CornerRadius::same(r::L))
+        .inner_margin(Margin::symmetric(24, 20))
         .show(ui, |ui| {
             ui.set_max_width(640.0);
             add(ui);

@@ -5,6 +5,7 @@
 use crate::app::App;
 use crate::app_setlist::parsed_field;
 use crate::theme;
+use crate::ui_buttons::{button, icon_only, Icon};
 use bp_core::model::{Id, Project};
 use bp_core::plans::PlanKind;
 use bp_core::stage::{
@@ -22,6 +23,9 @@ pub struct StageState {
     /// Where the stage's corner (0, 0) is on screen and points per metre (tests).
     pub view: Option<(Pos2, f32)>,
 }
+
+/// Width of the symbol buttons beside the stage (two columns).
+const PALETTE: f32 = 284.0;
 
 const PAPER: Color32 = Color32::from_rgb(246, 247, 249);
 const INK: Color32 = Color32::from_rgb(30, 33, 40);
@@ -55,23 +59,9 @@ fn plot_of(p: &mut Project, plan: Id) -> Option<&mut StagePlot> {
 }
 
 impl App {
-    pub(crate) fn stage_editor(&mut self, ui: &mut egui::Ui, plan: Id, s: &StagePlot) {
-        // The symbol palette.
-        let mut add = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Add").color(theme::MUTED));
-            for sym in Symbol::ALL {
-                if ui.small_button(sym.label()).clicked() {
-                    add = Some(sym);
-                }
-            }
-        });
-        if let Some(sym) = add {
-            self.stage_add(plan, s, sym);
-        }
+    pub(crate) fn stage_editor(&mut self, ui: &mut egui::Ui, plan: Id) {
         let Some(doc) = self.doc.as_mut() else { return };
-        let project = doc.project.clone();
-        let s = match project.plan(plan).map(|x| &x.kind) {
+        let s = match doc.project.plan(plan).map(|x| &x.kind) {
             Some(PlanKind::StagePlot(s)) => s.clone(),
             _ => return,
         };
@@ -83,15 +73,42 @@ impl App {
 
         // Scale to fit the width and the height left.
         let margin = 26.0;
-        let avail = ui.available_width().max(200.0) - 2.0 * margin;
+        let avail = (ui.available_width() - PALETTE - 16.0).max(200.0) - 2.0 * margin;
         // Leave room for the items table below.
         let high = (ui.available_height() - 300.0).clamp(200.0, 520.0);
-        let scale = (avail / s.width as f32).min(high / s.depth as f32).max(8.0);
+        let scale = (avail / s.width as f32).min(high / s.depth as f32).max(1.0);
         let size = egui::vec2(
             s.width as f32 * scale + 2.0 * margin,
             s.depth as f32 * scale + 2.0 * margin,
         );
-        let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
+        // The stage, the symbols to put on it beside it.
+        let mut add = None;
+        let (resp, painter) = ui
+            .horizontal_top(|ui| {
+                let stage = ui.allocate_painter(size, Sense::click_and_drag());
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.set_width(PALETTE);
+                    theme::group(ui, "Add to the stage");
+                    egui::Grid::new("stage_palette")
+                        .num_columns(2)
+                        .min_col_width(0.0)
+                        .spacing([4.0, 3.0])
+                        .show(ui, |ui| {
+                            for (i, sym) in Symbol::ALL.into_iter().enumerate() {
+                                let b = button(Icon::Plus, sym.label()).quiet().small();
+                                if ui.add(b.min_width(PALETTE / 2.0 - 2.0)).clicked() {
+                                    add = Some(sym);
+                                }
+                                if i % 2 == 1 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                });
+                stage
+            })
+            .inner;
         let origin = resp.rect.min + egui::vec2(margin, margin);
         let to_screen =
             |x: f64, y: f64| Pos2::new(origin.x + x as f32 * scale, origin.y + y as f32 * scale);
@@ -140,12 +157,12 @@ impl App {
                 fmt(s.depth),
                 fmt(s.grid)
             ),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(12.0),
             theme::MUTED,
         );
 
         let ink = Stroke::new(1.2, INK);
-        for shape in plot_shapes(&project, &s) {
+        for shape in plot_shapes(&doc.project, &s) {
             match shape {
                 Shape::Poly { points, fill, tint } => {
                     let pts: Vec<Pos2> = points.iter().map(|(x, y)| to_screen(*x, *y)).collect();
@@ -257,6 +274,8 @@ impl App {
                         }
                     });
                 }
+                // Resting with the button down does not split the undo step.
+                doc.hold();
             }
             if resp.drag_stopped() {
                 let g = s.grid;
@@ -321,30 +340,36 @@ impl App {
             });
             if dx != 0.0 || dy != 0.0 || turn != 0.0 {
                 doc.edit(&format!("stage:{plan}:{id}:nudge"), |p| {
-                    if let Some(i) =
-                        plot_of(p, plan).and_then(|s| s.items.iter_mut().find(|i| i.id == id))
-                    {
-                        i.x += dx;
-                        i.y += dy;
+                    let Some(s) = plot_of(p, plan) else { return };
+                    let (w, h) = (s.width, s.depth);
+                    if let Some(i) = s.items.iter_mut().find(|i| i.id == id) {
+                        // As far as dragging goes.
+                        if dx != 0.0 {
+                            i.x = (i.x + dx).clamp(-1.0, w + 1.0);
+                        }
+                        if dy != 0.0 {
+                            i.y = (i.y + dy).clamp(-1.0, h + 1.0);
+                        }
                         i.rot = (i.rot + turn).rem_euclid(360.0);
                     }
                 });
             }
         }
-        ui.label(
-            RichText::new("Click to select, drag to move (snaps to the grid). With the stage selected: arrows nudge (Shift: further), R turns, Delete removes.")
-                .small()
-                .color(theme::MUTED),
-        );
+        ui.label(theme::note(
+            "Click to select, drag to move (snaps to the grid). With the stage selected: arrows nudge (Shift: further), R turns, Delete removes.",
+        ));
 
         // The selected item.
         if let Some(item) = selected
             .and_then(|id| s.items.iter().find(|i| i.id == id))
             .cloned()
         {
-            self.stage_properties(ui, plan, &project, &item, remove);
+            self.stage_properties(ui, plan, &item, remove);
         }
         ui.add_space(8.0);
+        if let Some(sym) = add {
+            self.stage_add(plan, &s, sym);
+        }
     }
 
     fn stage_add(&mut self, plan: Id, s: &StagePlot, sym: Symbol) {
@@ -376,7 +401,6 @@ impl App {
         &mut self,
         ui: &mut egui::Ui,
         plan: Id,
-        project: &Project,
         item: &StageItem,
         remove_key: bool,
     ) {
@@ -391,8 +415,8 @@ impl App {
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(item.symbol.label()).strong());
-                    ui.label(RichText::new("Label").color(theme::MUTED));
+                    ui.label(crate::ui_kit::strong(item.symbol.label()));
+                    theme::field(ui, "Label");
                     if let Some(v) = parsed_field(
                         ui,
                         ("stage_label", item.id),
@@ -408,14 +432,14 @@ impl App {
                         });
                     }
                     if item.symbol.takes_inputs() || !item.inputs.is_empty() {
-                        ui.label(RichText::new("Inputs").color(theme::MUTED));
-                        let shown = bp_core::stage::channels(project, item);
+                        theme::field(ui, "Inputs");
+                        let shown = bp_core::stage::channels(&doc.project, item);
                         ui.scope(|ui| {
                             ui.set_max_width(110.0);
                             if let Some(v) =
                                 parsed_field(ui, ("stage_inputs", item.id), &shown, "ch, e.g. 3, 4")
                             {
-                                match parse_channels(project, &v) {
+                                match parse_channels(&doc.project, &v) {
                                     Ok(ids) => {
                                         doc.edit(
                                             &format!("stage:{plan}:{}:inputs", item.id),
@@ -443,16 +467,20 @@ impl App {
                         .small()
                         .color(theme::MUTED),
                     );
-                    if ui.small_button("Turn left").clicked() {
-                        turn = -90.0;
-                    }
-                    if ui.small_button("Turn right").clicked() {
+                    if ui
+                        .add(button(Icon::Refresh, "Turn").quiet().small())
+                        .on_hover_text("90 degrees to the right (key R; Shift+R: 45 to the left)")
+                        .clicked()
+                    {
                         turn = 90.0;
                     }
-                    if ui.small_button("Duplicate").clicked() {
+                    if ui
+                        .add(icon_only(Icon::Duplicate, "Duplicate").quiet().small())
+                        .clicked()
+                    {
                         duplicate = true;
                     }
-                    if ui.small_button("Remove").clicked() {
+                    if ui.add(theme::remove("Remove")).clicked() {
                         remove = true;
                     }
                 });

@@ -2,12 +2,15 @@
 //! casts of the day, DCAs, batteries, frequencies, and the list of checks.
 
 use crate::app::{App, Page};
+use crate::app_data::csv_button;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, sp, Status};
+use bp_core::grid::Grid;
 use bp_core::mic::{replace_tx, tx_label, MicView, Problem};
 use bp_core::mic_grid::{MicGrid, MicSheet};
 use bp_core::model::TxStatus;
 use bp_core::patch_grid::PatchSheet;
-use egui::RichText;
 use std::sync::Arc;
 
 impl App {
@@ -28,9 +31,20 @@ impl App {
 
     pub(crate) fn mic_page(&mut self, ui: &mut egui::Ui, sheet: MicSheet) {
         let view = self.mic_view();
-        ui.heading(sheet.title());
-        theme::help_mark(ui, sheet.help());
-        ui.add_space(6.0);
+        let grid = MicGrid { sheet, view: &view };
+        let filled = self.doc.as_ref().is_some_and(|d| grid.len(&d.project) > 0);
+        let mut csv = false;
+        theme::page_head(
+            ui,
+            crate::app::mic_icon(sheet),
+            sheet.title(),
+            "",
+            sheet.help(),
+            |ui| csv = csv_button(ui, filled),
+        );
+        if csv {
+            self.save_csv(&grid);
+        }
         ui.horizontal_wrapped(|ui| {
             if matches!(
                 sheet,
@@ -54,31 +68,14 @@ impl App {
             self.variant_list(ui);
         }
         if sheet == MicSheet::Plot {
-            let n = view.problems.len();
-            if n > 0 {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "{n} problem{} in the plan",
-                            if n == 1 { "" } else { "s" }
-                        ))
-                        .color(theme::WARN),
-                    );
-                    if ui.small_button("Show checks").clicked() {
-                        self.page = Page::Checks;
-                    }
-                    ui.label(
-                        RichText::new(
-                            "Red frames mark them; rest the pointer on a cell for details.",
-                        )
-                        .small()
-                        .color(theme::MUTED),
-                    );
-                });
-            }
+            self.problem_line(
+                ui,
+                view.problems.len(),
+                "in the plan",
+                "Red frames mark them; rest the pointer on a cell for details.",
+            );
         }
         ui.add_space(4.0);
-        let grid = MicGrid { sheet, view: &view };
         let hint = match sheet {
             MicSheet::Plot | MicSheet::Dca => "Add scenes first (Master data › Scenes).",
             MicSheet::Tracks | MicSheet::Variants => "Add roles first (Master data › Roles).",
@@ -89,6 +86,29 @@ impl App {
             }
         };
         self.table(ui, &grid, None, hint);
+    }
+
+    /// "3 problems in the plan", with the way to the checks.
+    pub(crate) fn problem_line(&mut self, ui: &mut egui::Ui, n: usize, place: &str, hint: &str) {
+        if n == 0 {
+            return;
+        }
+        ui.horizontal(|ui| {
+            let s = if n == 1 { "" } else { "s" };
+            ui_kit::status(
+                ui,
+                Status::Warn,
+                &format!("{n} problem{s} {place}"),
+                ui_kit::ts::BODY,
+            );
+            if ui
+                .add(button(Icon::Right, "Show checks").quiet().small())
+                .clicked()
+            {
+                self.page = Page::Checks;
+            }
+            ui.add(egui::Label::new(theme::note(hint)).truncate());
+        });
     }
 
     /// "Shown for: First cast / Cast B …".
@@ -103,7 +123,7 @@ impl App {
             .map(|v| v.name.clone())
             .unwrap_or_else(|| "First cast".into());
         let mut pick = plan.variant;
-        ui.label(RichText::new("Cast").color(theme::MUTED));
+        theme::field(ui, "Cast");
         egui::ComboBox::from_id_salt("cast_of_the_day")
             .selected_text(current)
             .show_ui(ui, |ui| {
@@ -123,7 +143,7 @@ impl App {
     fn swap_settings(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = self.doc.as_mut() else { return };
         let mut v = doc.project.mic.min_swap;
-        ui.label(RichText::new("A swap needs at least").color(theme::MUTED));
+        theme::field(ui, "A swap needs at least");
         if ui
             .add(
                 egui::DragValue::new(&mut v)
@@ -140,7 +160,7 @@ impl App {
     fn dca_settings(&mut self, ui: &mut egui::Ui) {
         let Some(doc) = self.doc.as_mut() else { return };
         let mut v = doc.project.mic.dca_count;
-        ui.label(RichText::new("DCAs on the desk").color(theme::MUTED));
+        theme::field(ui, "DCAs on the desk");
         if ui
             .add(egui::DragValue::new(&mut v).range(1..=bp_core::mic::MAX_DCAS))
             .changed()
@@ -163,7 +183,7 @@ impl App {
         }
         if on {
             let mut g = doc.project.mic.im3_guard_khz;
-            ui.label(RichText::new("closer than").color(theme::MUTED));
+            theme::field(ui, "closer than");
             if ui
                 .add(
                     egui::DragValue::new(&mut g)
@@ -210,7 +230,7 @@ impl App {
             id.map(|i| format!("TX {}", tx_label(p, i)))
                 .unwrap_or_default()
         };
-        ui.label(RichText::new("Transmitter out:").color(theme::MUTED));
+        theme::field(ui, "Transmitter out:");
         egui::ComboBox::from_id_salt("broken_tx")
             .selected_text(label(broken))
             .show_ui(ui, |ui| {
@@ -222,7 +242,7 @@ impl App {
                     ui.selectable_value(&mut broken, Some(t.id), label(Some(t.id)));
                 }
             });
-        ui.label(RichText::new("spare taking over:").color(theme::MUTED));
+        theme::field(ui, "spare taking over:");
         egui::ComboBox::from_id_salt("spare_tx")
             .selected_text(label(spare))
             .show_ui(ui, |ui| {
@@ -233,7 +253,7 @@ impl App {
         let go = ui
             .add_enabled(
                 broken.is_some() && spare.is_some(),
-                egui::Button::new("Swap in the spare"),
+                button(Icon::Refresh, "Swap in the spare").small(),
             )
             .on_hover_text(
                 "The spare takes over everywhere in the plan; the transmitter is marked defect.",
@@ -294,19 +314,25 @@ impl App {
                         p.mic.variants[i].notes = notes
                     });
                 }
-                if ui.small_button("Delete").clicked() {
+                if ui.add(theme::remove("Delete")).clicked() {
                     remove = Some(i);
                 }
             });
         }
-        if ui.button("Add a cast").clicked() {
+        if ui.add(button(Icon::Plus, "Add a cast").small()).clicked() {
             doc.seal();
             doc.edit("mic:variant_add", |p| {
                 let id = p.alloc_id();
-                let n = p.mic.variants.len() + 2;
+                // Cast B, C … Z, then numbers; not a name that is taken.
+                let taken = |n: &str| p.mic.variants.iter().any(|v| v.name.trim() == n);
+                let name = (b'B'..=b'Z')
+                    .map(|l| format!("Cast {}", l as char))
+                    .chain((27u32..).map(|n| format!("Cast {n}")))
+                    .find(|n| !taken(n))
+                    .unwrap_or_default();
                 p.mic.variants.push(bp_core::mic::CastVariant {
                     id,
-                    name: format!("Cast {}", (b'A' + n as u8 - 1) as char),
+                    name,
                     ..Default::default()
                 });
             });
@@ -329,86 +355,124 @@ impl App {
         let patch = self.patch_problems();
         let Some(doc) = self.doc.as_ref() else { return };
         let p = &doc.project;
-        ui.heading("Checks");
-        ui.label(
-            RichText::new("Problems in the mic plan and the patch, worked out from the plans as they are now.")
-                .small()
-                .color(theme::MUTED),
-        );
-        ui.add_space(8.0);
-        if view.problems.is_empty() && patch.is_empty() {
-            ui.label(RichText::new("No problems found.").color(theme::OK));
+        theme::page_head(ui, Icon::Check, "Checks", "", "", |_| {});
+        ui.label(theme::note(
+            "Problems in the mic plan and the patch, worked out from the plans as they are now.",
+        ));
+        ui.add_space(sp::S);
+        let total = view.problems.len() + patch.len();
+        if total == 0 {
+            ui_kit::status(ui, Status::Ok, "No problems found.", ui_kit::ts::BODY);
             return;
         }
-        let mut go: Option<(Page, Option<usize>, Option<usize>)> = None;
+        // What it is, how bad, the text, and where to go.
+        type Target = (Page, Option<usize>, Option<usize>);
+        let line = |i: usize| -> (Status, &'static str, String, Option<Target>) {
+            if let Some(x) = view.problems.get(i) {
+                let (status, kind) = match x {
+                    Problem::DoubleBooked { .. }
+                    | Problem::NoMic { .. }
+                    | Problem::PersonTwice { .. } => (Status::Error, "Mic plan"),
+                    Problem::SwapTooShort { .. } => (Status::Warn, "Swap"),
+                    Problem::NotActive { .. } => (Status::Warn, "Transmitter"),
+                    Problem::DuplicateFrequency { .. } | Problem::Intermod { .. } => {
+                        (Status::Warn, "Frequency")
+                    }
+                    Problem::NoPerformer { .. } => (Status::Warn, "Cast"),
+                };
+                let (scene, tx) = x.place();
+                let page = match x {
+                    Problem::DuplicateFrequency { .. } | Problem::Intermod { .. } => {
+                        Some(Page::Mic(MicSheet::Frequencies))
+                    }
+                    Problem::NoPerformer { .. } => Some(Page::Mic(MicSheet::Variants)),
+                    Problem::NotActive { .. } => Some(Page::Mic(MicSheet::Tracks)),
+                    _ => scene.map(|_| Page::Mic(MicSheet::Plot)),
+                };
+                let col = tx.and_then(|t| view.column_of(t)).map(|c| c + 2);
+                return (status, kind, x.message(p), page.map(|t| (t, scene, col)));
+            }
+            use bp_core::patch::PatchProblem as P;
+            let Some(x) = patch.get(i - view.problems.len()) else {
+                return (Status::Off, "", String::new(), None);
+            };
+            let status = match x {
+                P::NoPhantom { .. } | P::NoTarget { .. } => Status::Warn,
+                _ => Status::Error,
+            };
+            let (output, row) = x.place();
+            let sheet = match (x, output) {
+                (P::LineFull { .. }, _) => PatchSheet::Lines,
+                (_, true) => PatchSheet::Outputs,
+                _ => PatchSheet::Inputs,
+            };
+            (
+                status,
+                "Patch",
+                x.message(p),
+                Some((Page::Patch(sheet), row, None)),
+            )
+        };
+        let mut go: Option<Target> = None;
+        // Only the lines in sight are drawn: a big patch can have thousands.
+        ui.spacing_mut().item_spacing.y = 0.0;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for (i, x) in view.problems.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        let (icon_color, kind) = match x {
-                            Problem::DoubleBooked { .. }
-                            | Problem::NoMic { .. }
-                            | Problem::PersonTwice { .. } => (theme::ERROR, "Plan"),
-                            Problem::SwapTooShort { .. } => (theme::WARN, "Swap"),
-                            Problem::NotActive { .. } => (theme::WARN, "Transmitter"),
-                            Problem::DuplicateFrequency { .. } | Problem::Intermod { .. } => {
-                                (theme::WARN, "Frequency")
-                            }
-                            Problem::NoPerformer { .. } => (theme::WARN, "Cast"),
-                        };
-                        let (r, _) =
-                            ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-                        ui.painter().circle_filled(r.center(), 4.5, icon_color);
-                        ui.label(RichText::new(kind).small().color(theme::MUTED));
-                        ui.label(x.message(p));
-                        let (scene, tx) = x.place();
-                        let target = match x {
-                            Problem::DuplicateFrequency { .. } | Problem::Intermod { .. } => {
-                                Some(Page::Mic(MicSheet::Frequencies))
-                            }
-                            Problem::NoPerformer { .. } => Some(Page::Mic(MicSheet::Variants)),
-                            Problem::NotActive { .. } => Some(Page::Mic(MicSheet::Tracks)),
-                            _ => scene.map(|_| Page::Mic(MicSheet::Plot)),
-                        };
+            .show_rows(ui, 34.0, total, |ui, range| {
+                for i in range {
+                    let (status, kind, text, target) = line(i);
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 34.0),
+                        egui::Sense::hover(),
+                    );
+                    let pt = ui.painter();
+                    pt.rect_filled(
+                        rect,
+                        0.0,
+                        if i % 2 == 0 {
+                            theme::PANEL
+                        } else {
+                            theme::STRIPE
+                        },
+                    );
+                    ui_kit::row_edge(pt, rect, status.color());
+                    let mut row = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(rect.shrink2(egui::vec2(12.0, 0.0)))
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    );
+                    let word = if status == Status::Error {
+                        "Error"
+                    } else {
+                        "Warning"
+                    };
+                    let cell = |ui: &mut egui::Ui, w: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(w, 26.0),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_width(w);
+                                add(ui);
+                            },
+                        );
+                    };
+                    cell(&mut row, 76.0, &mut |ui| {
+                        ui_kit::status(ui, status, word, ui_kit::ts::META);
+                    });
+                    cell(&mut row, 84.0, &mut |ui| {
+                        ui.label(theme::note(kind));
+                    });
+                    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if let Some(t) = target {
                             if ui
-                                .small_button("Show")
+                                .add(button(Icon::Right, "Show").quiet().small())
                                 .on_hover_text("Go to the place in the plan")
                                 .clicked()
                             {
-                                let col = tx.and_then(|t| view.column_of(t)).map(|c| c + 2);
-                                go = Some((t, scene, col));
+                                go = Some(t);
                             }
                         }
-                        let _ = i;
-                    });
-                }
-                for x in patch.iter() {
-                    ui.horizontal(|ui| {
-                        use bp_core::patch::PatchProblem as P;
-                        let color = match x {
-                            P::NoPhantom { .. } | P::NoTarget { .. } => theme::WARN,
-                            _ => theme::ERROR,
-                        };
-                        let (r, _) =
-                            ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-                        ui.painter().circle_filled(r.center(), 4.5, color);
-                        ui.label(RichText::new("Patch").small().color(theme::MUTED));
-                        ui.label(x.message(p));
-                        let (output, row) = x.place();
-                        let sheet = match (x, output) {
-                            (P::LineFull { .. }, _) => PatchSheet::Lines,
-                            (_, true) => PatchSheet::Outputs,
-                            _ => PatchSheet::Inputs,
-                        };
-                        if ui
-                            .small_button("Show")
-                            .on_hover_text("Go to the place in the patch")
-                            .clicked()
-                        {
-                            go = Some((Page::Patch(sheet), row, None));
-                        }
+                        two_lines(ui, &text);
                     });
                 }
             });
@@ -418,6 +482,7 @@ impl App {
                 let st = self.tables.entry(format!("patch:{s:?}")).or_default();
                 st.select(&[row]);
                 st.cursor = (row, 1);
+                st.take_focus();
             }
             if let (Page::Mic(MicSheet::Plot), Some(row)) = (page, row) {
                 let st = self
@@ -428,5 +493,28 @@ impl App {
                 st.cursor = (row, col.unwrap_or(1));
             }
         }
+    }
+}
+
+/// A text in the rest of a list row: on two lines at most, the whole of it
+/// under the pointer when that is not enough.
+fn two_lines(ui: &mut egui::Ui, text: &str) {
+    let size = egui::vec2((ui.available_width() - sp::S).max(40.0), 34.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    let ink = ui_kit::c::TEXT_STRONG;
+    let mut job = egui::text::LayoutJob::simple(
+        text.to_owned(),
+        egui::FontId::proportional(ui_kit::ts::BODY),
+        ink,
+        rect.width(),
+    );
+    job.wrap.max_rows = 2;
+    let g = ui.painter().layout_job(job);
+    let cut = g.elided;
+    let at = egui::pos2(rect.left(), rect.center().y - g.size().y / 2.0);
+    ui.painter().galley(at, g, ink);
+    if cut {
+        resp.on_hover_text(text);
     }
 }

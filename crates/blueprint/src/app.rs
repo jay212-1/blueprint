@@ -4,13 +4,18 @@
 use crate::settings::{self, Settings};
 use crate::table::TableState;
 use crate::theme;
+use crate::ui_buttons::{button, Icon};
+use crate::ui_kit::{self, c, sp, ts, Status};
 use bp_core::document::Document;
+use bp_core::grid::Grid;
 use bp_core::mic::MicView;
-use bp_core::mic_grid::MicSheet;
+use bp_core::mic_grid::{MicGrid, MicSheet};
 use bp_core::model::Id;
 use bp_core::model::Project;
-use bp_core::patch_grid::PatchSheet;
+use bp_core::patch_grid::{PatchGrid, PatchSheet};
+use bp_core::plan_grid::PlanGrid;
 use bp_core::project;
+use bp_core::setlist::{SetlistGrid, SongGrid};
 use bp_core::sheet::Sheet;
 use egui::{Key, KeyboardShortcut, Modifiers, RichText, ViewportCommand};
 use std::collections::HashMap;
@@ -44,6 +49,20 @@ enum After {
     Quit,
 }
 
+/// Done at the end of the frame: the page has taken over what was typed into
+/// its fields by then.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Later {
+    Go(Page),
+    Save,
+    SaveAs,
+    Undo,
+    Redo,
+    NewSetlist,
+    NewPlan(bp_core::plans::PlanType),
+    Quit,
+}
+
 enum Modal {
     /// An autosave newer than the file (or of an untitled project) exists.
     Recover {
@@ -51,6 +70,8 @@ enum Modal {
         project: Box<Project>,
     },
     Unsaved(After),
+    /// Throw the untitled project of last time away?
+    DiscardRecovery,
     Message(String),
 }
 
@@ -68,6 +89,13 @@ pub struct App {
     window_title: String,
     /// An untitled project that was not saved last time.
     pub untitled_recovery: Option<Project>,
+    /// The file it is kept in until it is dealt with.
+    recovery_file: Option<PathBuf>,
+    /// The untitled autosave on disk is the open project's.
+    untitled_saved: bool,
+    /// The state of the project last written as an autosave.
+    autosaved: u64,
+    later: Vec<Later>,
     /// The mic plan worked out for a document generation.
     pub(crate) mic_cache: Option<(u64, std::sync::Arc<MicView>)>,
     pub(crate) patch_cache: Option<(u64, std::sync::Arc<Vec<bp_core::patch::PatchProblem>>)>,
@@ -86,7 +114,11 @@ pub struct App {
 impl App {
     pub fn new(ctx: &egui::Context, open: Option<PathBuf>) -> Self {
         theme::apply(ctx);
-        let untitled_recovery = settings::untitled_autosave().and_then(|p| project::load(&p).ok());
+        settings::set_untitled_aside();
+        let recovery = settings::set_aside()
+            .into_iter()
+            .find_map(|p| project::load(&p).ok().map(|x| (p, x)));
+        let (recovery_file, untitled_recovery) = recovery.unzip();
         let mut app = App {
             doc: None,
             page: Page::Production,
@@ -99,6 +131,10 @@ impl App {
             allow_close: false,
             window_title: String::new(),
             untitled_recovery,
+            recovery_file,
+            untitled_saved: false,
+            autosaved: 0,
+            later: Vec::new(),
             mic_cache: None,
             patch_cache: None,
             spare_pick: (None, None),
@@ -148,12 +184,12 @@ impl App {
         }
     }
 
+    /// Go on: the changes are saved, or the person does not want them.
     fn run(&mut self, after: After) {
         match after {
             After::New => {
                 // Back to the start screen with the form open.
-                self.discard_untitled_autosave();
-                self.doc = None;
+                self.forget_current();
                 self.open_new_form();
             }
             After::Demo => {
@@ -172,12 +208,24 @@ impl App {
                     self.open_path(&path);
                 }
             }
-            After::Close => {
-                self.discard_untitled_autosave();
-                self.doc = None;
-            }
+            After::Close => self.forget_current(),
             After::Quit => {
+                self.forget_current();
                 self.allow_close = true;
+            }
+        }
+    }
+
+    /// Close the open project; its autosave goes with it. Only once nothing
+    /// can stop the step any more (a cancelled file dialog keeps the project
+    /// and its changes).
+    fn forget_current(&mut self) {
+        if let Some(d) = self.doc.take() {
+            if let (Some(p), true) = (&d.path, d.dirty) {
+                let _ = std::fs::remove_file(project::autosave_path(p));
+            }
+            if d.path.is_none() {
+                self.discard_untitled_autosave();
             }
         }
     }
@@ -189,11 +237,17 @@ impl App {
     }
 
     fn set_doc(&mut self, doc: Document) {
+        self.forget_current();
         self.start.form = false;
         self.start.error = None;
         self.import = None;
         self.doc = Some(doc);
+        // Ids repeat from project to project: nothing kept per id may stay.
         self.tables.clear();
+        self.plan_part.clear();
+        self.stage = Default::default();
+        self.spare_pick = (None, None);
+        self.print.new_project();
         self.last_autosave = Instant::now();
     }
 
@@ -214,9 +268,14 @@ impl App {
                 }
             }
             Err(e) => {
-                self.modal = Some(Modal::Message(format!(
-                    "Could not open the project.\n\n{e}"
-                )))
+                let mut text = format!("Could not open the project.\n\n{e}");
+                if let Some(b) = project::newest_backup(path) {
+                    text.push_str(&format!(
+                        "\n\nThe newest backup that can be opened is\n{}",
+                        b.display()
+                    ));
+                }
+                self.modal = Some(Modal::Message(text));
             }
         }
     }
@@ -227,6 +286,13 @@ impl App {
             let mut doc = Document::new(p);
             doc.dirty = true;
             self.set_doc(doc);
+            self.page = Page::Production;
+            // It is this project's autosave now.
+            if self.write_autosave().is_ok() {
+                if let Some(f) = self.recovery_file.take() {
+                    let _ = std::fs::remove_file(f);
+                }
+            }
         }
     }
 
@@ -270,7 +336,7 @@ impl App {
     }
 
     fn discard_untitled_autosave(&mut self) {
-        if self.doc.as_ref().is_some_and(|d| d.path.is_none()) {
+        if std::mem::take(&mut self.untitled_saved) {
             if let Some(p) = settings::untitled_autosave() {
                 let _ = std::fs::remove_file(p);
             }
@@ -279,21 +345,105 @@ impl App {
 
     fn autosave(&mut self) {
         let Some(doc) = self.doc.as_ref() else { return };
-        if !doc.dirty || self.last_autosave.elapsed() < AUTOSAVE_EVERY {
+        if !doc.dirty
+            || doc.generation == self.autosaved
+            || self.last_autosave.elapsed() < AUTOSAVE_EVERY
+        {
             return;
         }
         self.last_autosave = Instant::now();
-        let r = match &doc.path {
-            Some(p) => project::autosave(&doc.project, p),
-            None => match settings::untitled_autosave() {
-                Some(p) => project::to_string(&doc.project)
-                    .and_then(|t| project::atomic_write(&p, t.as_bytes())),
-                None => Ok(()),
-            },
-        };
-        if let Err(e) = r {
+        if let Err(e) = self.write_autosave() {
             self.notify(format!("Autosave failed: {e}"), true);
         }
+    }
+
+    fn write_autosave(&mut self) -> Result<(), project::FileError> {
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(());
+        };
+        match &doc.path {
+            Some(p) => project::autosave(&doc.project, p)?,
+            None => {
+                if let Some(p) = settings::untitled_autosave() {
+                    let text = project::to_string(&doc.project)?;
+                    project::atomic_write(&p, text.as_bytes())?;
+                    self.untitled_saved = true;
+                }
+            }
+        }
+        self.autosaved = doc.generation;
+        Ok(())
+    }
+
+    /// The program ends. Unsaved changes that nobody was asked about (the
+    /// system shuts down, Cmd+Q) are there again next time.
+    pub fn on_exit(&mut self) {
+        self.commit_edit(false);
+        if self.doc.as_ref().is_some_and(|d| d.dirty) {
+            let _ = self.write_autosave();
+        }
+    }
+
+    /// Take over what is typed in the open table cell, before something else
+    /// happens (a click elsewhere, saving, closing). `focus`: the keyboard
+    /// stays with the table.
+    pub(crate) fn commit_edit(&mut self, focus: bool) {
+        if !self.tables.values().any(TableState::is_editing) {
+            return;
+        }
+        match self.page {
+            Page::Sheet(s) => self.commit_in(&s, focus),
+            Page::Mic(sheet) => {
+                let view = self.mic_view();
+                self.commit_in(&MicGrid { sheet, view: &view }, focus);
+            }
+            Page::Patch(sheet) => {
+                let problems = self.patch_problems();
+                self.commit_in(
+                    &PatchGrid {
+                        sheet,
+                        problems: &problems,
+                    },
+                    focus,
+                );
+            }
+            Page::Songs => self.commit_in(&SongGrid, focus),
+            Page::Setlist(id) => self.commit_in(&SetlistGrid(id), focus),
+            Page::Plan(plan) => {
+                if let Some(part) = self.part_of(plan) {
+                    self.commit_in(&PlanGrid { plan, part }, focus);
+                }
+            }
+            Page::Production | Page::Checks | Page::Print => {}
+        }
+        // Whatever is left belongs to a table that is not shown.
+        for t in self.tables.values_mut() {
+            let _ = t.take_edit();
+        }
+    }
+
+    fn commit_in(&mut self, grid: &dyn Grid, focus: bool) {
+        let Some(t) = self.tables.get_mut(&grid.key()) else {
+            return;
+        };
+        let action = t.take_edit();
+        if focus {
+            t.take_focus();
+        }
+        if let Some(a) = action {
+            self.apply(grid, a);
+        }
+    }
+
+    /// The part of a plan that is shown.
+    pub(crate) fn part_of(&self, plan: Id) -> Option<bp_core::plan_grid::Part> {
+        let kind = &self.doc.as_ref()?.project.plan(plan)?.kind;
+        let parts = bp_core::plan_grid::Part::of(kind);
+        self.plan_part
+            .get(&plan)
+            .copied()
+            .filter(|p| parts.contains(p))
+            .or(parts.first().copied())
     }
 
     pub fn undo(&mut self) {
@@ -360,10 +510,13 @@ impl App {
             )
         });
         if self.modal.is_none() {
-            if save_as && self.doc.is_some() {
-                self.save_as();
-            } else if save && self.doc.is_some() {
-                self.save();
+            if save || save_as || open || new {
+                self.commit_edit(true);
+            }
+            if (save || save_as) && self.doc.is_some() {
+                leave_field(ctx);
+                self.later
+                    .push(if save_as { Later::SaveAs } else { Later::Save });
             }
             if open {
                 self.open(None);
@@ -400,6 +553,7 @@ impl App {
             .find(|p| p.extension().and_then(|e| e.to_str()) == Some(project::EXTENSION))
         {
             if self.modal.is_none() {
+                self.commit_edit(false);
                 self.open(Some(p));
             }
         }
@@ -419,13 +573,17 @@ impl App {
         }
 
         // Closing the window with unsaved changes asks first.
-        if ctx.input(|i| i.viewport().close_requested())
-            && !self.allow_close
-            && self.doc.as_ref().is_some_and(|d| d.dirty)
-        {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if self.modal.is_none() {
-                self.modal = Some(Modal::Unsaved(After::Quit));
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            self.commit_edit(true);
+            if leave_field(ctx) {
+                // What is typed there counts too: ask once it is taken over.
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.later.push(Later::Quit);
+            } else if self.doc.as_ref().is_some_and(|d| d.dirty) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                if self.modal.is_none() {
+                    self.modal = Some(Modal::Unsaved(After::Quit));
+                }
             }
         }
         if self.allow_close {
@@ -438,6 +596,23 @@ impl App {
 
     pub fn ui_root(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // A click or a drag outside the open cell ends the editing first, so
+        // that what was clicked works on the table as it is shown.
+        let elsewhere = ctx.input(|i| {
+            let p = &i.pointer;
+            (p.any_click() || p.is_decidedly_dragging())
+                .then(|| p.press_origin().or(p.interact_pos()))
+                .flatten()
+        });
+        if let Some(pos) = elsewhere {
+            if self
+                .tables
+                .values()
+                .any(|t| t.is_editing() && !t.edits_at(pos))
+            {
+                self.commit_edit(false);
+            }
+        }
         if self.doc.is_none() {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(theme::BG))
@@ -447,7 +622,7 @@ impl App {
                 .frame(
                     egui::Frame::NONE
                         .fill(theme::PANEL)
-                        .inner_margin(egui::Margin::symmetric(12, 8)),
+                        .inner_margin(egui::Margin::symmetric(12, 7)),
                 )
                 .show(ui, |ui| self.top_bar(ui));
             egui::Panel::left("nav")
@@ -456,7 +631,7 @@ impl App {
                 .frame(
                     egui::Frame::NONE
                         .fill(theme::PANEL)
-                        .inner_margin(egui::Margin::symmetric(10, 12)),
+                        .inner_margin(egui::Margin::symmetric(8, 4)),
                 )
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical()
@@ -481,52 +656,89 @@ impl App {
                     Page::Plan(id) => self.plan_page(ui, id),
                 });
         }
+        for l in std::mem::take(&mut self.later) {
+            match l {
+                Later::Go(page) => self.page = page,
+                Later::Save => {
+                    self.save();
+                }
+                Later::SaveAs => {
+                    self.save_as();
+                }
+                Later::Undo => self.undo(),
+                Later::Redo => self.redo(),
+                Later::NewSetlist => self.new_setlist(),
+                Later::NewPlan(t) => {
+                    self.new_plan(t);
+                }
+                Later::Quit => self.request(After::Quit),
+            }
+            ctx.request_repaint();
+        }
         self.modals(&ctx);
         self.draw_toast(&ctx);
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Blueprint")
-                    .color(theme::BRAND)
-                    .size(crate::ui_kit::ts::TITLE),
-            );
-            ui.separator();
-            ui.menu_button("File", |ui| self.file_menu(ui));
-            let (title, dirty, can_undo, can_redo) = match &self.doc {
-                Some(d) => (d.title(), d.dirty, d.can_undo(), d.can_redo()),
-                None => return,
-            };
-            ui.label(RichText::new(title).color(crate::ui_kit::c::TEXT_STRONG));
-            if dirty {
-                ui.label(RichText::new("unsaved").small().color(theme::WARN));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .button("Save")
-                    .on_hover_text("Save (Cmd/Ctrl+S)")
-                    .clicked()
-                {
-                    self.save();
+        let (title, dirty, can_undo, can_redo) = match &self.doc {
+            Some(d) => (d.title(), d.dirty, d.can_undo(), d.can_redo()),
+            None => return,
+        };
+        let size = egui::vec2(ui.available_width(), crate::ui_buttons::H);
+        ui.allocate_ui_with_layout(
+            size,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let save = button(Icon::Save, "Save");
+                // The colour comes with the changes.
+                let save = if dirty { save } else { save.quiet() };
+                if ui.add(save).on_hover_text("Save (Cmd/Ctrl+S)").clicked() {
+                    self.later.push(Later::Save);
                 }
-                ui.separator();
+                ui.add_space(sp::S);
                 if ui
-                    .add_enabled(can_redo, egui::Button::new("Redo"))
+                    .add_enabled(can_redo, button(Icon::Redo, "Redo").quiet())
                     .on_hover_text("Redo (Cmd/Ctrl+Shift+Z)")
                     .clicked()
                 {
-                    self.redo();
+                    self.later.push(Later::Redo);
                 }
                 if ui
-                    .add_enabled(can_undo, egui::Button::new("Undo"))
+                    .add_enabled(can_undo, button(Icon::Undo, "Undo").quiet())
                     .on_hover_text("Undo (Cmd/Ctrl+Z)")
                     .clicked()
                 {
-                    self.undo();
+                    self.later.push(Later::Undo);
                 }
-            });
-        });
+                ui.add_space(sp::S);
+                let size = ui.available_size_before_wrap();
+                ui.allocate_ui_with_layout(
+                    size,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::Vec2::splat(26.0), egui::Sense::hover());
+                        crate::app_start::blueprint_mark(ui.painter(), rect);
+                        ui.label(
+                            RichText::new("Blueprint")
+                                .color(theme::BRAND)
+                                .size(ts::TITLE),
+                        );
+                        ui.add_space(sp::XS);
+                        let file = ui.add(button(Icon::Folder, "File").quiet());
+                        egui::Popup::menu(&file).show(|ui| self.file_menu(ui));
+                        ui.add_space(sp::XS);
+                        ui.scope(|ui| {
+                            ui.set_max_width((ui.available_width() - 90.0).max(60.0));
+                            ui.add(egui::Label::new(ui_kit::strong(title)).truncate());
+                        });
+                        if dirty {
+                            ui_kit::status(ui, Status::Warn, "unsaved", ts::META);
+                        }
+                    },
+                );
+            },
+        );
     }
 
     /// The File menu: like the other suite apps.
@@ -582,14 +794,14 @@ impl App {
             .clicked()
         {
             ui.close();
-            self.save();
+            self.later.push(Later::Save);
         }
         if ui
             .add(egui::Button::new("Save as…").shortcut_text("Shift+Cmd/Ctrl+S"))
             .clicked()
         {
             ui.close();
-            self.save_as();
+            self.later.push(Later::SaveAs);
         }
         ui.separator();
         if ui.button("Close project").clicked() {
@@ -599,149 +811,89 @@ impl App {
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
-        let section = |ui: &mut egui::Ui, t: &str| {
-            ui.add_space(8.0);
-            ui.label(RichText::new(t).small().color(theme::MUTED));
-        };
-        let mut item = |ui: &mut egui::Ui, page: Page, label: String| {
-            let on = self.page == page;
-            let w = ui.available_width();
-            if ui
-                .add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 26.0)))
-                .clicked()
-            {
-                self.page = page;
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let problems = self.mic_view().problems.len() + self.patch_problems().len();
+        let Some(doc) = self.doc.as_ref() else { return };
+        let p = &doc.project;
+        let page = self.page;
+        let mut later = None;
+        let mut item = |ui: &mut egui::Ui, to: Page, icon: Icon, label: &str, n: Option<usize>| {
+            if theme::nav_row(ui, Some(icon), label, n, page == to, None).clicked() {
+                later = Some(Later::Go(to));
             }
         };
-        section(ui, "Production");
-        item(ui, Page::Production, "Production".into());
-        section(ui, "Master data");
+        ui.add_space(sp::XS);
+        item(ui, Page::Production, Icon::File, "Production", None);
+        // The checks in view at any window height, in amber when there is something.
+        let (icon, label, color) = match problems {
+            0 => (Icon::Check, "Checks: all fine".to_string(), None),
+            n => (
+                Icon::Warning,
+                format!("Checks: {n} problem{}", if n == 1 { "" } else { "s" }),
+                Some(theme::WARN),
+            ),
+        };
+        if theme::nav_row(ui, Some(icon), &label, None, page == Page::Checks, color).clicked() {
+            later = Some(Later::Go(Page::Checks));
+        }
+        let mut item = |ui: &mut egui::Ui, to: Page, icon: Icon, label: &str, n: Option<usize>| {
+            if theme::nav_row(ui, Some(icon), label, n, page == to, None).clicked() {
+                later = Some(Later::Go(to));
+            }
+        };
+        item(ui, Page::Print, Icon::Print, "Print / PDF", None);
+
+        theme::group(ui, "Master data");
         for s in Sheet::ALL {
-            let n = self.doc.as_ref().map(|d| s.len(&d.project)).unwrap_or(0);
-            item(ui, Page::Sheet(s), format!("{}  ({n})", s.title()));
+            item(ui, Page::Sheet(s), sheet_icon(s), s.title(), Some(s.len(p)));
         }
-        section(ui, "Mic plan");
+        theme::group(ui, "Mic plan");
         for s in MicSheet::ALL {
-            item(ui, Page::Mic(s), s.title().to_string());
+            item(ui, Page::Mic(s), mic_icon(s), s.title(), None);
         }
-        section(ui, "Patch");
+        theme::group(ui, "Patch");
         for s in PatchSheet::ALL {
-            item(ui, Page::Patch(s), s.title().to_string());
+            item(ui, Page::Patch(s), patch_icon(s), s.title(), None);
         }
-        section(ui, "");
-        let n = self.mic_view().problems.len() + self.patch_problems().len();
-        let on = self.page == Page::Checks;
-        let label = if n == 0 {
-            RichText::new("Checks: all fine")
-        } else {
-            RichText::new(format!(
-                "Checks: {n} problem{}",
-                if n == 1 { "" } else { "s" }
-            ))
-            .color(theme::WARN)
-        };
-        let w = ui.available_width();
-        if ui
-            .add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 28.0)))
-            .clicked()
-        {
-            self.page = Page::Checks;
+        theme::group(ui, "Setlists");
+        item(
+            ui,
+            Page::Songs,
+            Icon::Music,
+            "Song library",
+            Some(p.songs.len()),
+        );
+        for s in &p.setlists {
+            let name = match s.name.trim() {
+                "" => "Untitled setlist",
+                n => n,
+            };
+            item(ui, Page::Setlist(s.id), Icon::List, name, None);
         }
-        let on = self.page == Page::Print;
-        if ui
-            .add(
-                egui::Button::selectable(on, RichText::new("Print / PDF").strong())
-                    .min_size(egui::vec2(w, 30.0)),
-            )
-            .clicked()
-        {
-            self.page = Page::Print;
+        let add = ui.add(button(Icon::Plus, "New setlist").quiet().small());
+        theme::group(ui, "More plans");
+        for x in &p.plans {
+            let t = x.kind.plan_type();
+            let name = match x.name.trim() {
+                "" => t.label(),
+                n => n,
+            };
+            item(ui, Page::Plan(x.id), plan_icon(t), name, None);
         }
-        section(ui, "Setlists");
-        let lists: Vec<(Id, String)> = self
-            .doc
-            .as_ref()
-            .map(|d| {
-                d.project
-                    .setlists
-                    .iter()
-                    .map(|s| {
-                        (
-                            s.id,
-                            if s.name.trim().is_empty() {
-                                "Untitled setlist".into()
-                            } else {
-                                s.name.clone()
-                            },
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let songs = self.doc.as_ref().map_or(0, |d| d.project.songs.len());
-        let mut item = |ui: &mut egui::Ui, page: Page, label: String| {
-            let on = self.page == page;
-            let w = ui.available_width();
-            if ui
-                .add(egui::Button::selectable(on, label).min_size(egui::vec2(w, 26.0)))
-                .clicked()
-            {
-                self.page = page;
-            }
-        };
-        item(ui, Page::Songs, format!("Song library  ({songs})"));
-        for (id, name) in lists {
-            item(ui, Page::Setlist(id), name);
+        if add.clicked() {
+            later = Some(Later::NewSetlist);
         }
-        if ui
-            .add(egui::Button::new(RichText::new("+ New setlist").color(theme::MUTED)).frame(false))
-            .clicked()
-        {
-            self.new_setlist();
-        }
-        section(ui, "More plans");
-        let plans: Vec<(Id, String)> = self
-            .doc
-            .as_ref()
-            .map(|d| {
-                d.project
-                    .plans
-                    .iter()
-                    .map(|p| {
-                        (
-                            p.id,
-                            if p.name.trim().is_empty() {
-                                p.kind.plan_type().label().to_string()
-                            } else {
-                                p.name.clone()
-                            },
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        for (id, name) in plans {
-            let on = self.page == Page::Plan(id);
-            let w = ui.available_width();
-            if ui
-                .add(egui::Button::selectable(on, name).min_size(egui::vec2(w, 26.0)))
-                .clicked()
-            {
-                self.page = Page::Plan(id);
-            }
-        }
-        let mut pick = None;
-        ui.menu_button(RichText::new("+ New plan").color(theme::MUTED), |ui| {
+        let r = ui.add(button(Icon::Plus, "New plan").quiet().small());
+        egui::Popup::menu(&r).show(|ui| {
             for t in bp_core::plans::PlanType::ALL {
                 if ui.button(t.label()).on_hover_text(t.hint()).clicked() {
-                    pick = Some(t);
+                    later = Some(Later::NewPlan(t));
                     ui.close();
                 }
             }
         });
-        if let Some(t) = pick {
-            self.new_plan(t);
-        }
+        ui.add_space(sp::S);
+        self.later.extend(later);
     }
 
     fn modals(&mut self, ctx: &egui::Context) {
@@ -750,38 +902,33 @@ impl App {
         };
         let mut keep = true;
         let mut then: Option<After> = None;
-        egui::Modal::new(egui::Id::unique("app_modal")).show(ctx, |ui| {
-            ui.set_max_width(440.0);
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(18));
+        let dialog = egui::Modal::new(egui::Id::unique("app_modal")).frame(frame);
+        dialog.show(ctx, |ui| {
+            ui.set_width(440.0);
             match &modal {
                 Modal::Unsaved(after) => {
-                    ui.heading("Unsaved changes");
-                    ui.label("Save the changes to this project first?");
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.button(RichText::new("Save").strong()).clicked() {
+                    dialog_title(ui, Icon::Save, "Unsaved changes");
+                    let name = self.doc.as_ref().map(|d| d.title()).unwrap_or_default();
+                    ui.label(format!("Save the changes to \"{name}\" first?"));
+                    dialog_buttons(ui, |ui| {
+                        if ui.add(button(Icon::Save, "Save").primary()).clicked() {
                             keep = false;
                             if self.save() {
                                 then = Some(after.clone());
                             }
                         }
-                        if ui.button("Don't save").clicked() {
+                        if ui.add(button(Icon::Close, "Cancel").quiet()).clicked() {
                             keep = false;
-                            self.discard_untitled_autosave();
-                            if let Some(d) = self.doc.as_mut() {
-                                d.dirty = false;
-                                if let Some(p) = &d.path {
-                                    let _ = std::fs::remove_file(project::autosave_path(p));
-                                }
-                            }
-                            then = Some(after.clone());
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.add(button(Icon::Trash, "Don't save").danger()).clicked() {
                             keep = false;
+                            then = Some(after.clone());
                         }
                     });
                 }
                 Modal::Recover { path, project } => {
-                    ui.heading("Recover unsaved changes?");
+                    dialog_title(ui, Icon::Refresh, "Recover unsaved changes?");
                     ui.label(match path {
                         Some(p) => format!(
                             "Blueprint was not closed properly. There are newer, unsaved changes to {}.",
@@ -789,16 +936,18 @@ impl App {
                         ),
                         None => "There are unsaved changes from last time.".into(),
                     });
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.button(RichText::new("Recover").strong()).clicked() {
+                    dialog_buttons(ui, |ui| {
+                        if ui.add(button(Icon::Refresh, "Recover").primary()).clicked() {
                             keep = false;
                             if let Some(d) = self.doc.as_mut() {
                                 let p = (**project).clone();
                                 d.edit("recover", |x| *x = p);
                             }
                         }
-                        if ui.button("Keep the saved file").clicked() {
+                        if ui
+                            .add(button(Icon::File, "Keep the saved file").quiet())
+                            .clicked()
+                        {
                             keep = false;
                             if let Some(p) = path {
                                 let _ = std::fs::remove_file(project::autosave_path(p));
@@ -806,12 +955,31 @@ impl App {
                         }
                     });
                 }
+                Modal::DiscardRecovery => {
+                    dialog_title(ui, Icon::Trash, "Discard the unsaved project?");
+                    ui.label("The untitled project from last time is deleted. This cannot be undone.");
+                    dialog_buttons(ui, |ui| {
+                        if ui.add(button(Icon::Trash, "Discard").danger()).clicked() {
+                            keep = false;
+                            self.untitled_recovery = None;
+                            if let Some(f) = self.recovery_file.take() {
+                                let _ = std::fs::remove_file(f);
+                            }
+                        }
+                        if ui.add(button(Icon::Close, "Cancel").quiet()).clicked() {
+                            keep = false;
+                        }
+                    });
+                }
                 Modal::Message(text) => {
-                    ui.label(text);
-                    ui.add_space(8.0);
-                    if ui.button("OK").clicked() {
-                        keep = false;
-                    }
+                    egui::ScrollArea::vertical()
+                        .max_height((ctx.content_rect().height() - 160.0).max(120.0))
+                        .show(ui, |ui| ui.label(text));
+                    dialog_buttons(ui, |ui| {
+                        if ui.add(button(Icon::Check, "OK").primary()).clicked() {
+                            keep = false;
+                        }
+                    });
                 }
             }
         });
@@ -821,6 +989,11 @@ impl App {
         if let Some(after) = then {
             self.run(after);
         }
+    }
+
+    /// Ask before the untitled project of last time is thrown away.
+    pub(crate) fn ask_discard_recovery(&mut self) {
+        self.modal = Some(Modal::DiscardRecovery);
     }
 
     fn draw_toast(&mut self, ctx: &egui::Context) {
@@ -850,7 +1023,17 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
                         ui.set_max_width(640.0);
-                        ui.label(text);
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui
+                                .allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
+                            let (icon, color) = if error {
+                                (Icon::Warning, theme::ERROR)
+                            } else {
+                                (Icon::Check, theme::ACCENT)
+                            };
+                            crate::ui_buttons::paint(ui.painter(), r, icon, color);
+                            ui.add(egui::Label::new(ui_kit::strong(text)).wrap());
+                        });
                     });
             });
         ctx.request_repaint_after(Duration::from_millis(250));
@@ -872,5 +1055,77 @@ impl App {
     /// Whether a modal dialog is open (tests).
     pub fn modal_open(&self) -> bool {
         self.modal.is_some()
+    }
+}
+
+/// The text field that has the keys gives them up, if it is one that is read
+/// when it is left. True when there was one.
+fn leave_field(ctx: &egui::Context) -> bool {
+    let open = crate::app_setlist::parsed_field_open(ctx);
+    if open {
+        ctx.memory_mut(|m| m.stop_text_input());
+        ctx.request_repaint();
+    }
+    open
+}
+
+fn dialog_title(ui: &mut egui::Ui, icon: Icon, text: &str) {
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+        crate::ui_buttons::paint(ui.painter(), r.shrink(1.5), icon, theme::ACCENT);
+        ui.label(RichText::new(text).size(ts::TITLE).color(c::TEXT_STRONG));
+    });
+    ui.add_space(sp::XS);
+}
+
+fn dialog_buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(sp::M);
+    ui.horizontal(add);
+}
+
+/// The symbols of the pages: the same thing has the same symbol everywhere.
+pub(crate) fn sheet_icon(s: Sheet) -> Icon {
+    match s {
+        Sheet::Cast => Icon::User,
+        Sheet::Roles => Icon::Text,
+        Sheet::Scenes => Icon::Video,
+        Sheet::Transmitters => Icon::Pulse,
+        Sheet::Capsules => Icon::Record,
+        Sheet::Locations => Icon::Flag,
+    }
+}
+
+pub(crate) fn mic_icon(s: MicSheet) -> Icon {
+    match s {
+        MicSheet::Plot => Icon::Grid,
+        MicSheet::Tracks => Icon::Pulse,
+        MicSheet::Performers => Icon::User,
+        MicSheet::Swaps => Icon::Refresh,
+        MicSheet::Variants => Icon::Duplicate,
+        MicSheet::Dca => Icon::Settings,
+        MicSheet::Battery => Icon::Power,
+        MicSheet::Frequencies => Icon::Sound,
+    }
+}
+
+pub(crate) fn patch_icon(s: PatchSheet) -> Icon {
+    match s {
+        PatchSheet::Inputs => Icon::Import,
+        PatchSheet::Outputs => Icon::Export,
+        PatchSheet::Devices => Icon::Screen,
+        PatchSheet::Lines => Icon::Link,
+        PatchSheet::Pack => Icon::List,
+    }
+}
+
+pub(crate) fn plan_icon(t: bp_core::plans::PlanType) -> Icon {
+    use bp_core::plans::PlanType;
+    match t {
+        PlanType::StagePlot => Icon::Shape,
+        PlanType::RunOfShow => Icon::Clock,
+        PlanType::Contacts => Icon::User,
+        PlanType::Packlist => Icon::Check,
+        PlanType::Intercom => Icon::Network,
+        PlanType::Table => Icon::Table,
     }
 }
