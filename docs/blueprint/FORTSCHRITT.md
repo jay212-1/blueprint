@@ -171,3 +171,16 @@ Suite wandert (damit Show Master es direkt liest), entscheiden wir noch.
 - Mic Plot: kräftige Zellen = auf der Bühne; blasse Zelle mit Farbbalken und Rollenname = hinter der
   Bühne, trägt den Sender weiter (Kanal zu). In der App und im Druck (mit Legende).
 - Tests: 65 Kern-Tests (neu: Off-stage-Spuren), 8 Druck-Tests, 18 UI-Tests.
+
+## 1.2.0 – Große Prüfung und neue Oberfläche (2026-12-24) ✅
+
+- Eingaben gehen nicht mehr verloren: offene Tabellenzellen und Zeitfelder werden beim Seitenwechsel,
+  Speichern und Schließen übernommen; schnelles Tippen verliert keine Zeichen.
+- Import: Trennzeichen sicherer erkannt (auch „sep=;“ und „|“), UTF-16 ohne Kennung, Längen mit Sekunden.
+- Projektdateien: doppelte IDs, BOM und kaputte Bühnenmaße werden repariert; bei beschädigten Dateien
+  nennt Blueprint die neueste lesbare Sicherung. Unbenannte Projekte bleiben bis „Recover“ oder „Discard…“.
+- Druck: Mic-Cards wachsen mit langen Notizen, sehr lange Wörter brechen um, lange Plan-Notizen gehen
+  auf der nächsten Seite weiter.
+- Oberfläche: neue Knöpfe mit Symbolblock, ein einziges Blau, Checks und Druck oben in der Seitenleiste,
+  Bühnensymbole neben der Bühne.
+- Tests: 85 Kern-Tests (18 neu), 16 Druck-Tests (5 neu), 45 App-Tests (19 neu).

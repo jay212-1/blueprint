@@ -53,3 +53,8 @@
 - 2026-12-09: Austauschdatei bekommt `songs` und `setlists` (für Maestro); bleibt Version 1, Setlisten verweisen über den Titel auf Songs.
 - Zahlen aus Projektdateien, die Speicher oder Schleifen bestimmen, werden beim Laden bzw. Drucken begrenzt (DCAs 1–96, Etiketten bis Kanal 512).
 - 2026-12-14: Blueprint nutzt das gemeinsame Design-System der Suite (`ui_kit.rs`, identische Kopie in jeder App); Bedienhinweise der Tabellen stehen hinter einem „?“-Tooltip, Tabellenzellen kürzen mit „…“. Druck/PDF bleiben unverändert.
+- 2026-12-24: Knöpfe der Suite aus `ui_buttons.rs` (identische Kopie in jeder App): farbiger Symbolblock links, Wort daneben. Blueprints Blau (56,152,236) ist zugleich die Farbe für aktiv/ausgewählt, es gibt nur ein Blau.
+- 2026-12-24: Offene Eingaben (Tabellenzelle, Zeitfelder) werden übernommen, bevor irgendetwas anderes passiert (Seite wechseln, Speichern, Undo, Schließen); Wechsel und Speichern laufen deshalb am Ende des Frames (`Later` in `app.rs`).
+- 2026-12-24: Checks und „Print / PDF“ stehen oben in der Seitenleiste; Tabellen ohne eigene Zeilen haben „Export CSV…“ im Seitenkopf; im Bühnenplan stehen die Symbole neben der Bühne.
+- 2026-12-24: Ein ungespeichertes Projekt ohne Namen wird beim Start beiseite gelegt (`untitled-<Zeit>.blueprint.autosave`) und bleibt, bis es wiederhergestellt oder mit „Discard…“ verworfen wird.
+- 2026-12-24: Beim Laden werden doppelte oder fehlende IDs neu vergeben und unbrauchbare Bühnenmaße auf Grenzen gesetzt (höchstens 500 m, Raster mindestens 0,05 m); Dauern gelten bis 1000 Stunden.

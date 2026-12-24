@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.2.0
+
+The big check: every page was gone through for faults, and the window got the suite's new buttons.
+
+**Nothing typed gets lost any more**
+
+- **Fix:** a text still being typed in a table cell is kept when you click another page, a button, Save or
+  Cmd/Ctrl+S, or close the window. Before, it was dropped, and deleting a row while typing could write the
+  text into the next row. The same goes for the start time and gap of setlists and the sizes of a stage.
+- **Fix:** "Don't save" followed by a cancelled (or failed) Open kept the project on screen but no longer
+  knew that it had changes. They are only dropped once the project is really closed.
+- **Fix:** an untitled project waiting for "Recover" survives opening a demo or another new project. It can
+  be thrown away with "Discard…". Unsaved changes are also kept when the system ends Blueprint.
+- **Fix:** very fast typing (or a slow moment of the computer) no longer loses letters or the Enter key.
+
+**Tables**
+
+- **Fix:** Enter twice on a cell without a change no longer rounds numbers or pins times that are worked out.
+- **Fix:** a new row starts in its first empty text (the title of a setlist entry, the name of an input)
+  instead of the number.
+- **Fix:** typing scrolls back to the cell; dialogs keep the keys to themselves.
+- **Fix:** pasting swapped roles into the mic plot keeps both microphones; a cell with a second pack "(B)"
+  can be edited without moving the first.
+- **Fix:** a break turned into a song takes over later changes of its length.
+- Wide tables and long lists of checks draw only what is in sight.
+
+**Files**
+
+- **Fix:** CSV files whose semicolons are outnumbered by commas keep their columns; "sep=;", bars and
+  UTF-16 without a mark are understood. Lengths from spreadsheets keep their seconds.
+- **Fix:** project files with repeated ids, a byte order mark or absurd stage sizes open; a damaged one names
+  its newest backup that can be opened.
+- **Fix:** the backups of "Show" and "Show.v2" no longer push each other out.
+- **Fix:** a new project that could not be saved can be tried again; Enter on "Cancel" cancels.
+
+**Print**
+
+- **Fix:** mic cards with long notes grow instead of printing over the next card; a long name gets smaller.
+- **Fix:** long notes of a plan go on on the next page instead of running off the paper.
+- **Fix:** very long words (compounds, links, file names) break instead of running over the next column.
+- **Fix:** paper and theme chosen for a setlist or plan no longer carry over to another project.
+
+**The look**
+
+- New buttons: a block with a drawn symbol, the word beside it. Blueprint's blue is now the only blue: it
+  marks the page you are on, selected rows, tabs and focus.
+- The checks and "Print / PDF" moved to the top of the side panel; the plans and lists have symbols.
+- Stage plot: the symbols to add stand beside the stage, which leaves it more height.
+- Print page: paper, theme and "Export PDF…" stay in view under the list of prints.
+- The how-to of a table is behind the info symbol beside the title, which leaves room for another row.
+
 ## 1.1.0
 
 - Calmer window on the Showtime Suite's shared design tokens (`ui_kit.rs`, the same file in every suite
