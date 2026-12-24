@@ -732,14 +732,14 @@ impl Grid for PatchGrid<'_> {
                 };
                 if let Some(a) = above {
                     i.stagebox = a.stagebox;
-                    i.port = a.port.map(|x| x + 1);
+                    i.port = a.port.map(|x| x.saturating_add(1));
                     i.link = a.link;
                     i.feeds = a
                         .feeds
                         .iter()
                         .map(|f| crate::patch::Feed {
                             device: f.device,
-                            channel: f.channel + 1,
+                            channel: f.channel.saturating_add(1),
                         })
                         .collect();
                 } else {

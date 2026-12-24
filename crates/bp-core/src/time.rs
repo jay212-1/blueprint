@@ -11,6 +11,9 @@ pub fn format_duration(secs: f64) -> String {
     }
 }
 
+/// Longer than any show (1000 hours): a mistyped length.
+const MAX_DURATION: f64 = 3_600_000.0;
+
 /// Parse "90" (seconds), "1:30", "1:02:03", "1.5" or "1,5" (seconds).
 /// `None` for anything else.
 pub fn parse_duration(text: &str) -> Option<f64> {
@@ -35,7 +38,7 @@ pub fn parse_duration(text: &str) -> Option<f64> {
         }
         total = total * 60.0 + v;
     }
-    Some(total)
+    (total < MAX_DURATION).then_some(total)
 }
 
 /// A number typed with a dot or a comma ("606.125", "606,125").
@@ -78,7 +81,7 @@ pub fn parse_clock(text: &str) -> Option<f64> {
 
 /// "20:05" (past midnight it goes on with "00:10"); seconds are rounded.
 pub fn format_clock(secs: f64) -> String {
-    let total = (secs.max(0.0).round() as u64 + 30) / 60;
+    let total = (secs.max(0.0).round() as u64).saturating_add(30) / 60;
     let (h, m) = ((total / 60) % 24, total % 60);
     format!("{h:02}:{m:02}")
 }

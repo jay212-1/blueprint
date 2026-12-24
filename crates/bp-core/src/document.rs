@@ -84,6 +84,13 @@ impl Document {
         self.last = None;
     }
 
+    /// Keep the current run open (a drag that rests is still one step).
+    pub fn hold(&mut self) {
+        if let Some((_, t)) = &mut self.last {
+            *t = Instant::now();
+        }
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

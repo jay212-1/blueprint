@@ -478,7 +478,12 @@ impl Patch {
 
     /// The next free input number.
     pub fn next_input_no(&self) -> u32 {
-        self.inputs.iter().map(|i| i.no).max().unwrap_or(0) + 1
+        self.inputs
+            .iter()
+            .map(|i| i.no)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
     }
 
     pub(crate) fn prune(&mut self, people: &[Id], locations: &[Id]) {

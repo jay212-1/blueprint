@@ -456,13 +456,56 @@ pub fn is_image(b: &[u8]) -> bool {
         || std::str::from_utf8(&b[..b.len().min(512)]).is_ok_and(|t| t.contains("<svg"))
 }
 
+/// Words longer than this can be broken anywhere past their first letters.
+const LONG_WORD: usize = 26;
+
+/// Lets very long words (compounds, links, file names) go on in the next line
+/// instead of running over the next column: invisible places to break.
+fn break_long_words(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::String(s) => {
+            let long = |w: &str| w.chars().count() >= LONG_WORD;
+            if s.split_whitespace().any(long) {
+                *s = s
+                    .split_inclusive(char::is_whitespace)
+                    .map(|w| {
+                        if !long(w.trim_end()) {
+                            return w.to_string();
+                        }
+                        let mut out = String::new();
+                        for (i, ch) in w.chars().enumerate() {
+                            if i >= 8 && i % 4 == 0 && !ch.is_whitespace() {
+                                out.push('\u{200b}');
+                            }
+                            out.push(ch);
+                        }
+                        out
+                    })
+                    .collect();
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(break_long_words),
+        serde_json::Value::Object(o) => o.values_mut().for_each(break_long_words),
+        _ => {}
+    }
+}
+
 /// Lay out already built data (the tests look at the data too).
 pub fn compile(doc: Doc, data: &Data) -> Result<Printed, String> {
     compile_with(doc, data, None)
 }
 
 fn compile_with(doc: Doc, data: &Data, logo: Option<Vec<u8>>) -> Result<Printed, String> {
-    let json = serde_json::to_string(&data.0).map_err(|e| e.to_string())?;
+    let mut value = data.0.clone();
+    if let Some(o) = value.as_object_mut() {
+        for (key, v) in o.iter_mut() {
+            // The page head has room, and these name the document.
+            if key != "meta" && key != "title" {
+                break_long_words(v);
+            }
+        }
+    }
+    let json = serde_json::to_string(&value).map_err(|e| e.to_string())?;
     let mut inputs = Dict::new();
     inputs.insert("data".into(), json.into_value());
     if let Some(l) = logo {

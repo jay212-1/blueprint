@@ -97,14 +97,56 @@ fn cell_text(d: &calamine::Data) -> String {
             if t.is_duration() {
                 crate::time::format_duration(v * 86400.0)
             } else if v < 1.0 {
-                crate::time::format_clock(v * 86400.0)
+                time_text(v * 86400.0)
             } else {
                 excel_date(v)
             }
         }
-        Data::DateTimeIso(s) | Data::DurationIso(s) => s.clone(),
+        // "2027-08-14T20:00:00" (ODS).
+        Data::DateTimeIso(s) => match s.split_once('T') {
+            Some((date, time)) => match crate::time::parse_clock(time) {
+                Some(t) if t >= 60.0 => format!("{date} {}", crate::time::format_clock(t)),
+                _ => date.to_string(),
+            },
+            None => s.clone(),
+        },
+        Data::DurationIso(s) => iso_duration(s).map_or_else(|| s.clone(), time_text),
         Data::Error(_) | Data::Empty => String::new(),
     }
+}
+
+/// A cell with a time of day or a length (spreadsheets do not tell them
+/// apart). "3:30" typed there is 3 h 30 min and means a length of 3:30 or
+/// half past three: it stays "03:30". With seconds, or below an hour, it is
+/// written out in full ("0:04:05").
+fn time_text(secs: f64) -> String {
+    let total = secs.max(0.0).round() as u64;
+    let (h, m, s) = (total / 3600, (total / 60) % 60, total % 60);
+    if h == 0 || h >= 24 || s != 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{h:02}:{m:02}")
+    }
+}
+
+/// "PT00H04M05S" (how ODS files keep times) in seconds.
+fn iso_duration(text: &str) -> Option<f64> {
+    let mut total = 0.0;
+    let mut number = String::new();
+    for c in text.trim().strip_prefix("PT")?.chars() {
+        if c.is_ascii_digit() || c == '.' {
+            number.push(c);
+            continue;
+        }
+        let v: f64 = std::mem::take(&mut number).parse().ok()?;
+        total += v * match c {
+            'H' => 3600.0,
+            'M' => 60.0,
+            'S' => 1.0,
+            _ => return None,
+        };
+    }
+    number.is_empty().then_some(total)
 }
 
 /// An Excel day number as "2027-08-14" (with " 20:00" when it has a time).
@@ -134,26 +176,56 @@ fn civil(z: i64) -> (i64, u32, u32) {
     (y, m, d)
 }
 
-/// UTF-8 (without a BOM), else Windows-1252 as older Excel writes it.
+/// UTF-16 without a byte order mark: every other byte of ordinary text is
+/// zero. `Some(true)` when the low byte comes first.
+fn utf16_without_mark(b: &[u8]) -> Option<bool> {
+    let head = &b[..b.len().min(1024)];
+    if head.len() < 4 {
+        return None;
+    }
+    let zeros = |odd: usize| {
+        head.iter()
+            .skip(odd)
+            .step_by(2)
+            .filter(|c| **c == 0)
+            .count()
+    };
+    let (even, odd, half) = (zeros(0), zeros(1), head.len() / 2);
+    if odd * 2 > half && even * 10 < half {
+        Some(true)
+    } else if even * 2 > half && odd * 10 < half {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn utf16(b: &[u8], low_first: bool) -> String {
+    let units: Vec<u16> = b
+        .chunks_exact(2)
+        .map(|c| {
+            if low_first {
+                u16::from_le_bytes([c[0], c[1]])
+            } else {
+                u16::from_be_bytes([c[0], c[1]])
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// UTF-8 (without a BOM) or UTF-16, else Windows-1252 as older Excel writes it.
 pub fn decode(bytes: &[u8]) -> String {
     let b = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    if let Ok(s) = std::str::from_utf8(b) {
-        return s.to_string();
-    }
     // UTF-16 with a BOM (Excel's "Unicode text").
     if b.len() >= 2 && (b.starts_with(&[0xff, 0xfe]) || b.starts_with(&[0xfe, 0xff])) {
-        let le = b[0] == 0xff;
-        let units: Vec<u16> = b[2..]
-            .chunks_exact(2)
-            .map(|c| {
-                if le {
-                    u16::from_le_bytes([c[0], c[1]])
-                } else {
-                    u16::from_be_bytes([c[0], c[1]])
-                }
-            })
-            .collect();
-        return String::from_utf16_lossy(&units);
+        return utf16(&b[2..], b[0] == 0xff);
+    }
+    if let Some(low_first) = utf16_without_mark(b) {
+        return utf16(b, low_first);
+    }
+    if let Ok(s) = std::str::from_utf8(b) {
+        return s.to_string();
     }
     const HIGH: [char; 32] = [
         '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
@@ -168,16 +240,72 @@ pub fn decode(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// Split text into rows and cells: tab, semicolon or comma, whichever the
-/// first lines use most; quotes as in CSV.
+/// The character between the cells: the one that splits the first rows most
+/// evenly (outside quotes), so commas in numbers and texts do not win over
+/// the semicolons that really divide the file.
+fn delimiter(text: &str) -> char {
+    const ALL: [char; 4] = ['\t', ';', ',', '|'];
+    let mut lines: Vec<[usize; 4]> = Vec::new();
+    let mut line = [0; 4];
+    let (mut quoted, mut empty) = (false, true);
+    for c in text.chars().chain(std::iter::once('\n')) {
+        match c {
+            '"' => quoted = !quoted,
+            '\n' | '\r' if !quoted => {
+                if !empty {
+                    lines.push(line);
+                }
+                if lines.len() >= 10 {
+                    break;
+                }
+                line = [0; 4];
+                empty = true;
+                continue;
+            }
+            _ if !quoted => {
+                if let Some(i) = ALL.iter().position(|d| *d == c) {
+                    line[i] += 1;
+                }
+            }
+            _ => {}
+        }
+        empty = false;
+    }
+    let mut best = ('\t', 0);
+    for (i, d) in ALL.into_iter().enumerate() {
+        let used = lines.iter().filter(|l| l[i] > 0).count();
+        if used * 2 < lines.len() {
+            continue;
+        }
+        // How many rows have the most common number of cells.
+        let even = lines
+            .iter()
+            .filter(|l| l[i] > 0)
+            .map(|l| lines.iter().filter(|x| x[i] == l[i]).count())
+            .max()
+            .unwrap_or(0);
+        if even > best.1 {
+            best = (d, even);
+        }
+    }
+    best.0
+}
+
+/// Split text into rows and cells: tab, semicolon, comma or bar (guessed, or
+/// named by a first line "sep=;" as Excel writes it); quotes as in CSV.
 pub fn parse_text(text: &str) -> Vec<Vec<String>> {
-    let head: Vec<&str> = text.lines().take(10).collect();
-    let count = |d: char| -> usize { head.iter().map(|l| l.matches(d).count()).sum() };
-    let delim = ['\t', ';', ',']
-        .into_iter()
-        .max_by_key(|d| (count(*d), *d == '\t'))
-        .filter(|d| count(*d) > 0)
-        .unwrap_or('\t');
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let named = first
+        .trim_end_matches('\r')
+        .strip_prefix("sep=")
+        .and_then(|s| {
+            let mut c = s.chars();
+            c.next().filter(|_| c.next().is_none())
+        });
+    let (text, delim) = match named {
+        Some(d) => (rest, d),
+        None => (text, delimiter(text)),
+    };
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();

@@ -119,5 +119,7 @@
 
 #if data.notes != "" {
   v(8pt)
-  block(breakable: false, text(size: th.small)[*Notes* \ #data.notes])
+  let notes = text(size: th.small)[*Notes* \ #data.notes]
+  // Short notes stay together; long ones go on on the next page.
+  layout(size => block(breakable: measure(block(width: size.width, notes)).height > 8cm, notes))
 }

@@ -699,6 +699,12 @@ impl Grid for SetlistGrid {
                     if k == EntryKind::Song {
                         e.song = (!title.trim().is_empty()).then(|| p.song_for_title(&title));
                         e.title.clear();
+                        // The length belongs to the library song from now on.
+                        if let (Some(d), Some(s)) =
+                            (e.duration.take(), e.song.and_then(|id| p.song_mut(id)))
+                        {
+                            s.duration = s.duration.or(Some(d));
+                        }
                     } else {
                         e.title = if e.kind == EntryKind::Song || title.is_empty() {
                             k.label().into()
@@ -760,6 +766,10 @@ impl Grid for SetlistGrid {
                 };
                 let s = p.song_mut(id).ok_or("the song is gone")?;
                 set_song(s, lc, v)?;
+                if c == LENGTH {
+                    // Left over from a break turned into a song (1.1 and before).
+                    e.duration = None;
+                }
             }
         }
         if e != entry {

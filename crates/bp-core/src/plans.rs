@@ -101,6 +101,24 @@ impl PlanKind {
         }
     }
 
+    /// The ids of each of the plan's lists (for `repair_ids`).
+    pub(crate) fn id_lists(&mut self) -> Vec<Vec<&mut Id>> {
+        match self {
+            PlanKind::StagePlot(s) => vec![s.items.iter_mut().map(|x| &mut x.id).collect()],
+            PlanKind::RunOfShow(r) => vec![r.rows.iter_mut().map(|x| &mut x.id).collect()],
+            PlanKind::Contacts(c) => vec![c.rows.iter_mut().map(|x| &mut x.id).collect()],
+            PlanKind::Packlist(k) => vec![k.rows.iter_mut().map(|x| &mut x.id).collect()],
+            PlanKind::Intercom(i) => vec![
+                i.channels.iter_mut().map(|x| &mut x.id).collect(),
+                i.people.iter_mut().map(|x| &mut x.id).collect(),
+            ],
+            PlanKind::Table(t) => vec![
+                t.columns.iter_mut().map(|x| &mut x.id).collect(),
+                t.rows.iter_mut().map(|x| &mut x.id).collect(),
+            ],
+        }
+    }
+
     /// Every id inside the plan (for `repair_ids`).
     pub fn ids(&self) -> Vec<Id> {
         match self {
@@ -142,16 +160,21 @@ impl Project {
 
     pub fn add_plan(&mut self, t: PlanType) -> Id {
         let id = self.alloc_id();
-        let n = self
+        let mut n = self
             .plans
             .iter()
             .filter(|p| p.kind.plan_type() == t)
             .count();
-        let name = if n == 0 {
+        let mut name = if n == 0 {
             t.label().to_string()
         } else {
             format!("{} {}", t.label(), n + 1)
         };
+        // Not the name of a plan that is still there after a deletion.
+        while self.plans.iter().any(|p| p.name == name) {
+            n += 1;
+            name = format!("{} {}", t.label(), n + 1);
+        }
         let mut kind = t.new_kind();
         // The starter columns of a free table need ids.
         if let PlanKind::Table(ft) = &mut kind {
@@ -293,10 +316,7 @@ pub fn add_cast(p: &mut Project, plan: Id) -> usize {
         .iter()
         .map(|x| (x.name.clone(), x.contact.clone(), x.notes.clone()))
         .collect();
-    let mut ids = Vec::new();
-    for _ in 0..cast.len() {
-        ids.push(p.alloc_id());
-    }
+    let mut next_id = p.next_id.max(1);
     let Some(Plan {
         kind: PlanKind::Contacts(c),
         ..
@@ -305,7 +325,7 @@ pub fn add_cast(p: &mut Project, plan: Id) -> usize {
         return 0;
     };
     let mut n = 0;
-    for ((name, contact, notes), id) in cast.into_iter().zip(ids) {
+    for (name, contact, notes) in cast {
         if name.trim().is_empty()
             || c.rows
                 .iter()
@@ -318,6 +338,8 @@ pub fn add_cast(p: &mut Project, plan: Id) -> usize {
         } else {
             (String::new(), contact)
         };
+        let id = next_id;
+        next_id += 1;
         c.rows.push(Contact {
             id,
             name,
@@ -328,6 +350,9 @@ pub fn add_cast(p: &mut Project, plan: Id) -> usize {
             ..Contact::default()
         });
         n += 1;
+    }
+    if n > 0 {
+        p.next_id = next_id;
     }
     n
 }
@@ -421,7 +446,7 @@ pub fn counted_items(p: &Project) -> Vec<(&'static str, String, String, u32, Str
 /// kept). Your own rows stay as they are. Returns (added, changed, removed).
 pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
     let items = counted_items(p);
-    let ids: Vec<Id> = (0..items.len()).map(|_| p.alloc_id()).collect();
+    let mut next_id = p.next_id.max(1);
     let Some(Plan {
         kind: PlanKind::Packlist(k),
         ..
@@ -436,7 +461,7 @@ pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
     k.rows
         .retain(|r| r.source.is_empty() || wanted.contains(&key(&r.source, &r.group, &r.what)));
     let removed = before - k.rows.len();
-    for ((source, group, what, count, notes), id) in items.into_iter().zip(ids) {
+    for (source, group, what, count, notes) in items {
         match k
             .rows
             .iter_mut()
@@ -450,6 +475,8 @@ pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
                 }
             }
             None => {
+                let id = next_id;
+                next_id += 1;
                 k.rows.push(PackRow {
                     id,
                     group,
@@ -462,6 +489,9 @@ pub fn refresh_packlist(p: &mut Project, plan: Id) -> (usize, usize, usize) {
                 added += 1;
             }
         }
+    }
+    if added > 0 {
+        p.next_id = next_id;
     }
     (added, changed, removed)
 }

@@ -259,7 +259,11 @@ impl Grid for PlanGrid {
                             c.name.clone()
                         },
                         k,
-                        if c.width > 20.0 { c.width } else { 120.0 },
+                        if c.width > 20.0 {
+                            c.width.min(800.0)
+                        } else {
+                            120.0
+                        },
                     )
                 })
                 .collect(),

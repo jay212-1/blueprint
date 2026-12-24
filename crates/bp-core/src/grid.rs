@@ -182,8 +182,9 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
                 row.push(std::mem::take(&mut cell));
                 at_start = true;
             }
-            '\r' => {}
-            '\n' => {
+            // Old Mac files end their lines with a return alone.
+            '\r' if chars.peek() == Some(&'\n') => {}
+            '\n' | '\r' => {
                 row.push(std::mem::take(&mut cell));
                 rows.push(std::mem::take(&mut row));
                 at_start = true;

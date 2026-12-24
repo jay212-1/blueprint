@@ -35,6 +35,28 @@ impl Default for StagePlot {
     }
 }
 
+/// The largest stage and the finest grid, in metres.
+pub const MAX_SIZE: f64 = 500.0;
+pub const MIN_GRID: f64 = 0.05;
+
+impl StagePlot {
+    /// Bring sizes a damaged file may hold back to ones that can be drawn.
+    pub(crate) fn repair(&mut self) {
+        let def = StagePlot::default();
+        let size = |v: f64, d: f64| if v > 0.0 { v.min(MAX_SIZE) } else { d };
+        self.width = size(self.width, def.width);
+        self.depth = size(self.depth, def.depth);
+        self.grid = size(self.grid, def.grid).max(MIN_GRID);
+        for i in &mut self.items {
+            i.x = i.x.clamp(-MAX_SIZE, 2.0 * MAX_SIZE);
+            i.y = i.y.clamp(-MAX_SIZE, 2.0 * MAX_SIZE);
+            i.w = i.w.clamp(0.0, MAX_SIZE);
+            i.d = i.d.clamp(0.0, MAX_SIZE);
+            i.rot = i.rot.rem_euclid(360.0);
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Symbol {
     #[default]

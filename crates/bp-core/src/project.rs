@@ -2,7 +2,7 @@
 //! load, written atomically (a crash never leaves half a file), the previous
 //! file kept in `backups/`, and an autosave next to it for recovery.
 
-use crate::model::{Project, SCHEMA_VERSION};
+use crate::model::{Id, Project, SCHEMA_VERSION};
 use serde_json::Value;
 use std::fs;
 use std::io::Write;
@@ -50,6 +50,8 @@ pub fn migrate(mut doc: Value) -> Result<Value, FileError> {
 }
 
 pub fn parse(text: &str) -> Result<Project, FileError> {
+    // Some editors put a byte order mark in front.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let doc: Value = serde_json::from_str(text).map_err(|e| FileError::Parse(e.to_string()))?;
     if !doc.is_object() {
         return Err(FileError::Parse("expected a JSON object".into()));
@@ -58,11 +60,21 @@ pub fn parse(text: &str) -> Result<Project, FileError> {
     let mut p: Project =
         serde_json::from_value(doc).map_err(|e| FileError::Parse(e.to_string()))?;
     repair_ids(&mut p);
+    for plan in &mut p.plans {
+        if let crate::plans::PlanKind::StagePlot(s) = &mut plan.kind {
+            s.repair();
+        }
+    }
     p.mic.dca_count = p.mic.dca_count.clamp(1, crate::mic::MAX_DCAS);
     Ok(p)
 }
 
-/// `next_id` above every id in use (a hand-edited or merged file may be off).
+/// Ids above this are damage: nobody makes that many things.
+const MAX_ID: Id = 1 << 62;
+
+/// Every id once per list and `next_id` above all of them (a hand-edited or
+/// merged file may be off). Of two things with the same id the first keeps
+/// it, and with it the references.
 fn repair_ids(p: &mut Project) {
     let max = p
         .cast
@@ -87,9 +99,53 @@ fn repair_ids(p: &mut Project) {
         .chain(p.patch.outputs.iter().map(|x| x.id))
         .chain(p.plans.iter().map(|x| x.id))
         .chain(p.plans.iter().flat_map(|x| x.kind.ids()))
+        .filter(|id| *id < MAX_ID)
         .max()
         .unwrap_or(0);
-    p.next_id = p.next_id.max(max + 1);
+    let mut next = if p.next_id < MAX_ID {
+        p.next_id.max(max + 1)
+    } else {
+        max + 1
+    };
+    macro_rules! once {
+        ($list:expr) => {
+            renumber($list.iter_mut().map(|x| &mut x.id), &mut next)
+        };
+    }
+    once!(p.cast);
+    once!(p.roles);
+    once!(p.scenes);
+    once!(p.transmitters);
+    once!(p.capsules);
+    once!(p.locations);
+    once!(p.mic.variants);
+    once!(p.songs);
+    once!(p.setlists);
+    for s in &mut p.setlists {
+        once!(s.entries);
+    }
+    once!(p.patch.devices);
+    once!(p.patch.links);
+    once!(p.patch.inputs);
+    once!(p.patch.outputs);
+    once!(p.plans);
+    for plan in &mut p.plans {
+        for ids in plan.kind.id_lists() {
+            renumber(ids.into_iter(), &mut next);
+        }
+    }
+    p.next_id = next;
+}
+
+/// New ids for the missing (0) and repeated ones.
+fn renumber<'a>(ids: impl Iterator<Item = &'a mut Id>, next: &mut Id) {
+    let mut seen = std::collections::HashSet::new();
+    for id in ids {
+        if *id == 0 || !seen.insert(*id) {
+            *id = *next;
+            *next += 1;
+        }
+    }
 }
 
 pub fn to_string(p: &Project) -> Result<String, FileError> {
@@ -114,10 +170,14 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> Result<(), FileError> {
         .and_then(|n| n.to_str())
         .unwrap_or("project");
     let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
-    {
-        let mut f = fs::File::create(&tmp).map_err(io_err(&tmp))?;
-        f.write_all(data).map_err(io_err(&tmp))?;
-        f.sync_all().map_err(io_err(&tmp))?;
+    let written = fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(data)?;
+        f.sync_all()
+    });
+    if let Err(e) = written {
+        // A full disk must not keep half a file.
+        let _ = fs::remove_file(&tmp);
+        return Err(io_err(path)(e));
     }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
@@ -164,21 +224,50 @@ fn backup(path: &Path) -> Result<(), FileError> {
         n += 1;
     }
     fs::copy(path, &target).map_err(io_err(&target))?;
-    let prefix = format!("{stem}.");
-    let mut olds: Vec<PathBuf> = fs::read_dir(&dir)
+    let mut olds: Vec<((u64, u32), PathBuf)> = fs::read_dir(&dir)
         .map_err(io_err(&dir))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
+        .filter_map(|p| {
+            let made = p
+                .file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(EXTENSION))
+                .and_then(|n| backup_time(n, stem))?;
+            Some((made, p))
         })
         .collect();
     olds.sort();
-    while olds.len() > MAX_BACKUPS {
-        let _ = fs::remove_file(olds.remove(0));
+    let extra = olds.len().saturating_sub(MAX_BACKUPS);
+    for (_, p) in olds.iter().take(extra) {
+        let _ = fs::remove_file(p);
     }
     Ok(())
+}
+
+/// The newest backup of the project file that can be opened.
+pub fn newest_backup(path: &Path) -> Option<PathBuf> {
+    let stem = path.file_stem()?.to_str()?;
+    let mut all: Vec<((u64, u32), PathBuf)> = fs::read_dir(path.parent()?.join("backups"))
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter_map(|p| Some((backup_time(p.file_name()?.to_str()?, stem)?, p)))
+        .collect();
+    all.sort();
+    all.into_iter().rev().map(|x| x.1).find(|p| load(p).is_ok())
+}
+
+/// When a backup of the project `stem` was made (second, and its number
+/// within that second); `None` for other files, also those of a project
+/// whose name only starts the same ("Show" and "Show.v2").
+fn backup_time(name: &str, stem: &str) -> Option<(u64, u32)> {
+    let t = name
+        .strip_prefix(stem)?
+        .strip_prefix('.')?
+        .strip_suffix(EXTENSION)?
+        .strip_suffix('.')?;
+    match t.split_once('-') {
+        Some((secs, n)) => Some((secs.parse().ok()?, n.parse().ok()?)),
+        None => Some((t.parse().ok()?, 0)),
+    }
 }
 
 pub fn autosave_path(path: &Path) -> PathBuf {

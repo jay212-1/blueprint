@@ -510,8 +510,18 @@ impl Grid for MicGrid<'_> {
                 let mut roles = Vec::new();
                 for part in v.split([',', ';']) {
                     let part = part.trim();
-                    let part = part.strip_suffix("(B)").map(str::trim).unwrap_or(part);
+                    let second = part.strip_suffix("(B)").map(str::trim);
+                    let part = second.unwrap_or(part);
                     if part.is_empty() {
+                        continue;
+                    }
+                    // "Mara (B)" shows a second pack, set per role: the
+                    // first one stays where it is.
+                    if second.is_some()
+                        && p.role_named(part)
+                            .and_then(|r| p.mic.track(r.id))
+                            .is_some_and(|t| t.tx_b == Some(tx))
+                    {
                         continue;
                     }
                     let role = match p.role_named(part) {
@@ -532,13 +542,14 @@ impl Grid for MicGrid<'_> {
                         roles.push(role);
                     }
                 }
-                let wearing: Vec<Id> = self
-                    .view
-                    .cells
-                    .get(row)
-                    .and_then(|r| r.get(c - 2))
-                    .map(|w| w.iter().filter(|x| !x.b).map(|x| x.role).collect())
-                    .unwrap_or_default();
+                // From the plan as it is now: a paste sets several cells
+                // before the view is worked out again.
+                let wearing: Vec<Id> = p.scenes[row]
+                    .roles
+                    .iter()
+                    .copied()
+                    .filter(|r| p.mic.tx_in(scene, *r) == Some(tx))
+                    .collect();
                 for r in wearing {
                     if !roles.contains(&r) {
                         p.mic.set_tx_in(scene, r, None);
