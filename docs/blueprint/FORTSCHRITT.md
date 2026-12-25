@@ -184,3 +184,8 @@ Suite wandert (damit Show Master es direkt liest), entscheiden wir noch.
 - Oberfläche: neue Knöpfe mit Symbolblock, ein einziges Blau, Checks und Druck oben in der Seitenleiste,
   Bühnensymbole neben der Bühne.
 - Tests: 85 Kern-Tests (18 neu), 16 Druck-Tests (5 neu), 45 App-Tests (19 neu).
+
+## 1.3.0 (2026-12-25)
+
+- Tabellen: Sortieren per Klick auf den Spaltenkopf, Filterfeld (Cmd/Ctrl+F), „Keep this order“,
+  Ausschneiden, ganze Zeilen werden als ganze Zeilen eingefügt.

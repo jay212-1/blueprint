@@ -5,16 +5,19 @@
 //! - Enter or F2 edits the cell, typing starts editing with that text,
 //!   Backspace / Delete empties the cell. While editing: Enter keeps the text
 //!   and goes down, Tab keeps it and goes right, Escape throws it away.
-//! - Cmd/Ctrl+C copies the selected rows as TSV, Cmd/Ctrl+V pastes TSV from
-//!   Excel / Numbers at the cursor (rows are added as needed).
+//! - Cmd/Ctrl+C copies the selected rows as TSV, Cmd/Ctrl+X empties them too,
+//!   Cmd/Ctrl+V pastes TSV from Excel / Numbers at the cursor (whole rows as
+//!   whole rows; rows are added as needed).
 //! - Cmd/Ctrl+Enter inserts a row below, Cmd/Ctrl+Backspace deletes the
 //!   selected rows, Cmd/Ctrl+A selects all.
 //! - Click selects, Shift+click selects a range, Cmd/Ctrl+click adds a row,
-//!   double-click edits, drag the row number to reorder.
+//!   double-click edits, drag the row number to reorder. A click on a head
+//!   sorts by that column (see `arrange.rs`).
 //!
 //! The table only shows text and reports [`Action`]s; the caller changes the
 //! project (with undo) and the table shows the result next frame.
 
+use crate::arrange::Arrange;
 use crate::theme;
 use crate::ui_buttons::{self, Icon};
 use crate::ui_kit::c;
@@ -40,8 +43,9 @@ pub enum Action {
         col: usize,
         value: String,
     },
+    /// Into these rows from top to bottom, new ones after them.
     Paste {
-        row: usize,
+        rows: Vec<usize>,
         col: usize,
         text: String,
     },
@@ -51,6 +55,14 @@ pub enum Action {
     },
     Delete {
         rows: Vec<usize>,
+    },
+    /// Empty all cells of these rows.
+    Clear {
+        rows: Vec<usize>,
+    },
+    /// The project takes over this order of all rows.
+    Reorder {
+        order: Vec<usize>,
     },
     /// Move these rows before the row at `to`.
     Move {
@@ -108,6 +120,8 @@ pub struct TableState {
     menu: Option<(usize, usize)>,
     /// Where the cell being edited was drawn.
     edit_rect: Option<Rect>,
+    /// Sorting and filter.
+    pub arrange: Arrange,
 }
 
 impl TableState {
@@ -163,6 +177,12 @@ impl TableState {
         self.focus = true;
     }
 
+    /// The cursor was put somewhere from outside the table: a filter must not
+    /// hide that row.
+    pub(crate) fn wants_hidden_row(&self) -> bool {
+        self.reveal && self.arrange.filtered() && !self.arrange.order().contains(&self.cursor.0)
+    }
+
     fn rows_or_cursor(&self) -> Vec<usize> {
         if self.selected.is_empty() {
             vec![self.cursor.0]
@@ -171,11 +191,10 @@ impl TableState {
         }
     }
 
-    fn move_to(&mut self, row: usize, col: usize, extend: bool) {
+    fn move_to(&mut self, view: &TableView, row: usize, col: usize, extend: bool) {
         self.cursor = (row, col);
         if extend {
-            let (a, b) = (self.anchor.min(row), self.anchor.max(row));
-            self.selected = (a..=b).collect();
+            self.selected = view.between(self.anchor, row);
         } else {
             self.selected = [row].into_iter().collect();
             self.anchor = row;
@@ -184,7 +203,8 @@ impl TableState {
         self.reveal_cell = true;
     }
 
-    fn clamp(&mut self, rows: usize, cols: usize) {
+    fn clamp(&mut self, view: &TableView) {
+        let (rows, cols) = (view.rows, view.columns.len());
         self.anchor = self.anchor.min(rows.saturating_sub(1));
         if rows == 0 {
             self.cursor = (0, self.cursor.1.min(cols.saturating_sub(1)));
@@ -198,6 +218,20 @@ impl TableState {
         if self.editing.as_ref().is_some_and(|e| e.row >= rows) {
             self.editing = None;
         }
+        // What the filter hides is not selected: nothing happens to it unseen.
+        if view.order.len() < rows {
+            let shown: BTreeSet<usize> = view.order.iter().copied().collect();
+            self.selected.retain(|r| shown.contains(r));
+            if !shown.contains(&self.cursor.0) {
+                if let Some(first) = view.order.first() {
+                    self.cursor.0 = *first;
+                    self.anchor = *first;
+                    if self.selected.is_empty() {
+                        self.selected.insert(*first);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -205,7 +239,10 @@ impl TableState {
 pub struct TableView<'a> {
     pub id: Id,
     pub columns: &'a [Column],
+    /// All rows of the project's table.
     pub rows: usize,
+    /// Those shown, from top to bottom.
+    pub order: &'a [usize],
     pub text: &'a dyn Fn(usize, usize) -> String,
     /// Colour of a row (colour coding), if any.
     pub color: &'a dyn Fn(usize) -> Option<Color32>,
@@ -220,6 +257,43 @@ pub struct TableView<'a> {
 }
 
 impl TableView<'_> {
+    /// Where a row is shown.
+    fn place(&self, row: usize) -> Option<usize> {
+        // Mostly the table is neither sorted nor filtered.
+        match self.order.get(row) == Some(&row) {
+            true => Some(row),
+            false => self.order.iter().position(|r| *r == row),
+        }
+    }
+    /// The row shown `by` further down (or up).
+    fn beside(&self, row: usize, by: isize) -> Option<usize> {
+        let at = self.place(row)?.checked_add_signed(by)?;
+        self.order.get(at).copied()
+    }
+    /// The rows shown from one to the other.
+    fn between(&self, a: usize, b: usize) -> BTreeSet<usize> {
+        match (self.place(a), self.place(b)) {
+            (Some(i), Some(j)) => self.order[i.min(j)..=i.max(j)].iter().copied().collect(),
+            _ => [b].into_iter().collect(),
+        }
+    }
+    /// The next cell sideways (wrapping to the next / previous row).
+    fn step(&self, row: usize, col: usize, forward: bool) -> (usize, usize) {
+        let cols = self.columns.len();
+        if forward {
+            if col + 1 < cols {
+                (row, col + 1)
+            } else {
+                self.beside(row, 1).map_or((row, col), |r| (r, 0))
+            }
+        } else if col > 0 {
+            (row, col - 1)
+        } else {
+            self.beside(row, -1)
+                .map_or((row, col), |r| (r, cols.saturating_sub(1)))
+        }
+    }
+
     fn choices(&self, col: usize) -> Option<Vec<String>> {
         match &self.columns.get(col)?.kind {
             ColKind::Choice(c) => Some(c.clone()),
@@ -256,8 +330,7 @@ impl TableView<'_> {
 /// Draw the table and handle input.
 pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action> {
     let mut actions = Vec::new();
-    let cols = view.columns.len();
-    state.clamp(view.rows, cols);
+    state.clamp(view);
     let id = view.id;
     let edit_id = id.with("edit");
     let widths: Vec<f32> = view.columns.iter().map(|c| c.width).collect();
@@ -290,7 +363,7 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
     // Keyboard moves scroll the cursor row into view.
     let mut set_offset = None;
     if state.reveal && state.view_h > 0.0 {
-        let top = state.cursor.0 as f32 * ROW_H;
+        let top = view.place(state.cursor.0).unwrap_or(0) as f32 * ROW_H;
         if top < state.offset {
             set_offset = Some(top);
         } else if top + ROW_H > state.offset + state.view_h {
@@ -318,14 +391,17 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
             if bg.clicked() {
                 ui.memory_mut(|m| m.request_focus(id));
             }
-            header(ui, view, &widths, total_w);
-            if view.rows == 0 {
+            header(ui, state, view, &widths, total_w);
+            if view.order.is_empty() {
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     ui.add_space(PAD + 4.0);
-                    let hint =
-                        egui::Label::new(egui::RichText::new(view.empty_hint).color(theme::MUTED))
-                            .sense(Sense::click());
+                    let text = match view.rows {
+                        0 => view.empty_hint,
+                        _ => "No row contains that text.",
+                    };
+                    let hint = egui::Label::new(egui::RichText::new(text).color(theme::MUTED))
+                        .sense(Sense::click());
                     if ui.add(hint).clicked() {
                         ui.memory_mut(|m| m.request_focus(id));
                     }
@@ -338,13 +414,13 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
             if let Some(o) = set_offset {
                 area = area.vertical_scroll_offset(o);
             }
-            let out = area.show_rows(ui, ROW_H, view.rows, |ui, range| {
-                for row in range {
+            let out = area.show_rows(ui, ROW_H, view.order.len(), |ui, range| {
+                for place in range {
                     draw_row(
                         ui,
                         state,
                         view,
-                        row,
+                        place,
                         &widths,
                         total_w,
                         focused,
@@ -387,39 +463,20 @@ pub fn show(ui: &mut Ui, state: &mut TableState, view: &TableView) -> Vec<Action
             if esc || enter || tab {
                 state.focus = true;
             }
-            if enter && row + 1 < view.rows {
-                state.move_to(row + 1, col, false);
+            if let (true, Some(below)) = (enter, view.beside(row, 1)) {
+                state.move_to(view, below, col, false);
             } else if tab {
-                let (r, c) = step(row, col, view.rows, cols, !shift);
-                state.move_to(r, c, false);
+                let (r, c) = view.step(row, col, !shift);
+                state.move_to(view, r, c, false);
             }
         }
     }
     actions
 }
 
-/// The next cell sideways (wrapping to the next / previous row).
-fn step(row: usize, col: usize, rows: usize, cols: usize, forward: bool) -> (usize, usize) {
-    if forward {
-        if col + 1 < cols {
-            (row, col + 1)
-        } else if row + 1 < rows {
-            (row + 1, 0)
-        } else {
-            (row, col)
-        }
-    } else if col > 0 {
-        (row, col - 1)
-    } else if row > 0 {
-        (row - 1, cols.saturating_sub(1))
-    } else {
-        (row, col)
-    }
-}
-
 fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut Vec<Action>) {
     let cols = view.columns.len();
-    let rows = view.rows;
+    let rows = view.order.len();
     let events = ui.input(|i| i.events.clone());
     for ev in events {
         // Keys that come before the text field has the focus (fast typing, or
@@ -448,10 +505,10 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                 } => {
                     actions.extend(e.done());
                     if k == Key::Tab {
-                        let (r, c) = step(row, col, rows, cols, !modifiers.shift);
-                        state.move_to(r, c, false);
-                    } else if row + 1 < rows {
-                        state.move_to(row + 1, col, false);
+                        let (r, c) = view.step(row, col, !modifiers.shift);
+                        state.move_to(view, r, c, false);
+                    } else if let Some(below) = view.beside(row, 1) {
+                        state.move_to(view, below, col, false);
                     }
                     continue;
                 }
@@ -470,20 +527,24 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                 let (r, c) = state.cursor;
                 let cmd = modifiers.command;
                 match key {
-                    Key::ArrowUp if r > 0 => state.move_to(r - 1, c, modifiers.shift),
-                    Key::ArrowDown if r + 1 < rows => state.move_to(r + 1, c, modifiers.shift),
-                    Key::ArrowLeft if c > 0 => state.move_to(r, c - 1, false),
-                    Key::ArrowRight if c + 1 < cols => state.move_to(r, c + 1, false),
-                    Key::Home => state.move_to(r, 0, false),
-                    Key::End => state.move_to(r, cols.saturating_sub(1), false),
+                    Key::ArrowUp | Key::ArrowDown => {
+                        let by = if key == Key::ArrowUp { -1 } else { 1 };
+                        if let Some(to) = view.beside(r, by) {
+                            state.move_to(view, to, c, modifiers.shift);
+                        }
+                    }
+                    Key::ArrowLeft if c > 0 => state.move_to(view, r, c - 1, false),
+                    Key::ArrowRight if c + 1 < cols => state.move_to(view, r, c + 1, false),
+                    Key::Home => state.move_to(view, r, 0, false),
+                    Key::End => state.move_to(view, r, cols.saturating_sub(1), false),
                     Key::Tab if rows > 0 => {
-                        let (r, c) = step(r, c, rows, cols, !modifiers.shift);
-                        state.move_to(r, c, false);
+                        let (r, c) = view.step(r, c, !modifiers.shift);
+                        state.move_to(view, r, c, false);
                     }
                     Key::Enter if cmd => {
                         if view.rows_editable {
                             actions.push(Action::Insert {
-                                at: if rows == 0 { 0 } else { r + 1 },
+                                at: if rows == 0 { view.rows } else { r + 1 },
                             })
                         }
                     }
@@ -506,7 +567,7 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                         })
                     }
                     Key::A if cmd => {
-                        state.selected = (0..rows).collect();
+                        state.selected = view.order.iter().copied().collect();
                     }
                     Key::Escape => {
                         state.selected = [r].into_iter().collect();
@@ -520,12 +581,22 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
                 state.start_editing(r, c, t, (view.text)(r, c));
             }
             Event::Copy | Event::Cut if rows > 0 => {
-                ui.ctx().copy_text(view.copy(&state.rows_or_cursor()));
+                // As they are shown, from top to bottom.
+                let chosen = state.rows_or_cursor();
+                let shown = view.order.iter().filter(|r| chosen.contains(r));
+                ui.ctx()
+                    .copy_text(view.copy(&shown.copied().collect::<Vec<_>>()));
+                if ev == Event::Cut {
+                    actions.push(Action::Clear { rows: chosen });
+                }
             }
             Event::Paste(text) => {
                 let (r, c) = state.cursor;
                 actions.push(Action::Paste {
-                    row: if rows == 0 { 0 } else { r },
+                    rows: view
+                        .place(r)
+                        .map(|i| view.order[i..].to_vec())
+                        .unwrap_or_default(),
                     col: if rows == 0 { 0 } else { c },
                     text,
                 });
@@ -535,9 +606,9 @@ fn keyboard(ui: &mut Ui, state: &mut TableState, view: &TableView, actions: &mut
     }
 }
 
-fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
+fn header(ui: &mut Ui, state: &mut TableState, view: &TableView, widths: &[f32], total_w: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(total_w, HEADER_H), Sense::hover());
-    let p = ui.painter();
+    let p = ui.painter().clone();
     p.rect_filled(rect, 0.0, theme::CARD);
     p.hline(
         rect.x_range(),
@@ -552,9 +623,42 @@ fn header(ui: &mut Ui, view: &TableView, widths: &[f32], total_w: f32) {
         FontId::proportional(12.0),
         theme::MUTED,
     );
-    for (c, w) in view.columns.iter().zip(widths) {
+    for (i, (c, w)) in view.columns.iter().zip(widths).enumerate() {
         let r = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(*w, HEADER_H));
-        p.with_clip_rect(r.shrink(2.0)).text(
+        let sorted = state.arrange.sort.filter(|(s, _)| *s == i);
+        if view.rows > 1 {
+            let resp = ui.interact(r, view.id.with(("head", i)), Sense::click());
+            let name = format!("Sort by {}", c.title);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            if resp.hovered() {
+                p.rect_filled(r.shrink(1.0), 2.0, theme::ACCENT_BG);
+            }
+            if resp.clicked() {
+                state.arrange.sort_by(i);
+                state.reveal = true;
+                ui.memory_mut(|m| m.request_focus(view.id));
+            }
+            resp.on_hover_text(format!(
+                "{}: click to sort, again to turn it round, a third time for the plan's own order",
+                c.title
+            ));
+        }
+        let mut room = r.shrink(2.0);
+        if let Some((_, down)) = sorted {
+            let m = egui::pos2(r.right() - 11.0, r.center().y);
+            let y = if down { 3.0 } else { -3.0 };
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    m + egui::vec2(-4.0, -y),
+                    m + egui::vec2(4.0, -y),
+                    m + egui::vec2(0.0, y),
+                ],
+                theme::ACCENT,
+                Stroke::NONE,
+            ));
+            room.max.x -= 16.0;
+        }
+        p.with_clip_rect(room.intersect(p.clip_rect())).text(
             egui::pos2(r.left() + PAD, r.center().y),
             Align2::LEFT_CENTER,
             &c.title,
@@ -571,13 +675,18 @@ fn draw_row(
     ui: &mut Ui,
     state: &mut TableState,
     view: &TableView,
-    row: usize,
+    place: usize,
     widths: &[f32],
     total_w: f32,
     focused: bool,
     actions: &mut Vec<Action>,
 ) {
     let id = view.id;
+    let Some(row) = view.order.get(place).copied() else {
+        return;
+    };
+    // Rows cannot be moved within a sorted or filtered view.
+    let movable = view.rows_editable && !state.arrange.active();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(total_w, ROW_H), Sense::hover());
     let selected = state.selected.contains(&row);
     let color = (view.color)(row);
@@ -587,7 +696,7 @@ fn draw_row(
             theme::ACCENT_BG
         } else if let Some(c) = color {
             c.gamma_multiply(0.10)
-        } else if row % 2 == 1 {
+        } else if place % 2 == 1 {
             theme::STRIPE
         } else {
             theme::PANEL
@@ -616,7 +725,7 @@ fn draw_row(
 
     // Row number: select, drag to reorder.
     let handle = Rect::from_min_size(rect.min, egui::vec2(HANDLE_W, ROW_H));
-    let sense = if view.rows_editable {
+    let sense = if movable {
         Sense::click_and_drag()
     } else {
         Sense::click()
@@ -633,15 +742,15 @@ fn draw_row(
             theme::MUTED
         },
     );
-    if hr.hovered() && view.rows_editable {
+    if hr.hovered() && movable {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
     if hr.clicked() {
-        click_select(ui, state, id, row, state.cursor.1);
+        click_select(ui, state, view, row, state.cursor.1);
     }
     if hr.drag_started() {
         if !state.selected.contains(&row) {
-            state.move_to(row, state.cursor.1, false);
+            state.move_to(view, row, state.cursor.1, false);
         }
         state.drag = Some(Drag {
             rows: state.selected.iter().copied().collect(),
@@ -771,7 +880,7 @@ fn draw_row(
             );
         }
         if resp.clicked() {
-            click_select(ui, state, id, row, col);
+            click_select(ui, state, view, row, col);
         }
         if resp.double_clicked() && !view.fixed(col) {
             state.start_editing(row, col, text.clone(), text);
@@ -859,12 +968,11 @@ fn row_menu(ui: &mut Ui, state: &mut TableState, row: usize, actions: &mut Vec<A
     }
 }
 
-fn click_select(ui: &mut Ui, state: &mut TableState, id: Id, row: usize, col: usize) {
+fn click_select(ui: &mut Ui, state: &mut TableState, view: &TableView, row: usize, col: usize) {
     let m = ui.input(|i| i.modifiers);
     state.cursor = (row, col);
     if m.shift {
-        let (a, b) = (state.anchor.min(row), state.anchor.max(row));
-        state.selected = (a..=b).collect();
+        state.selected = view.between(state.anchor, row);
     } else if m.command {
         if !state.selected.remove(&row) {
             state.selected.insert(row);
@@ -874,7 +982,7 @@ fn click_select(ui: &mut Ui, state: &mut TableState, id: Id, row: usize, col: us
         state.selected = [row].into_iter().collect();
         state.anchor = row;
     }
-    ui.memory_mut(|m| m.request_focus(id));
+    ui.memory_mut(|m| m.request_focus(view.id));
 }
 
 fn edit_cell(ui: &mut Ui, state: &mut TableState, view: &TableView, cell: Rect) {

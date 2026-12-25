@@ -449,3 +449,100 @@ fn arrows_do_not_lose_an_item_far_off_the_stage() {
     assert!(x > width / 2.0, "the arrows move it: {x}");
     assert!(x <= width + 1.0, "{x} on a stage of {width} m");
 }
+
+fn shot(h: &mut Harness<'static, App>, name: &str) {
+    let Some(dir) = std::env::var_os("BLUEPRINT_SHOTS").map(PathBuf::from) else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    match h.render() {
+        Ok(img) => {
+            let _ = img.save(dir.join(format!("{name}.png")));
+        }
+        Err(e) => eprintln!("no picture of {name}: {e}"),
+    }
+}
+
+fn shown(h: &H) -> Vec<usize> {
+    h.state().tables[&cast_key()].arrange.order().to_vec()
+}
+
+#[test]
+fn a_sorted_table_is_edited_in_its_place() {
+    let (mut h, _) = open(&cast(&["Cleo", "Anna", "Ben"]), CAST);
+    h.get_by_label("Sort by Name").click();
+    settle(&mut h);
+    assert_eq!(shown(&h), [1, 2, 0]);
+    shot(&mut h, "sorted");
+    // Down from Anna is Ben, although Ben is two rows further in the plan.
+    cursor(&mut h, &cast_key(), 1, 0);
+    key(&mut h, Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(h.state().tables[&cast_key()].cursor, (2, 0));
+    // A new name does not make the row jump away.
+    h.input_mut().events.push(egui::Event::Text("Zoe".into()));
+    settle(&mut h);
+    key(&mut h, Key::Enter, Modifiers::NONE);
+    assert_eq!(names(project(&h)), ["Cleo", "Anna", "Zoe"]);
+    assert_eq!(shown(&h), [1, 2, 0]);
+    assert_eq!(h.state().tables[&cast_key()].cursor, (0, 0));
+    // Pasted rows go into the rows as they are shown.
+    cursor(&mut h, &cast_key(), 2, 0);
+    h.input_mut()
+        .events
+        .push(egui::Event::Paste("x\ty\nv\tw".into()));
+    settle(&mut h);
+    assert_eq!(names(project(&h)), ["v", "Anna", "x"]);
+    // Turned round, kept, undone.
+    h.get_by_label("Sort by Name").click();
+    settle(&mut h);
+    assert_eq!(shown(&h), [2, 0, 1]);
+    h.get_by_label("Keep this order").click();
+    settle(&mut h);
+    assert_eq!(names(project(&h)), ["x", "v", "Anna"]);
+    assert_eq!(shown(&h), [0, 1, 2]);
+    h.get_by_label("Undo").click();
+    settle(&mut h);
+    assert_eq!(names(project(&h)), ["v", "Anna", "x"]);
+}
+
+#[test]
+fn what_the_filter_hides_is_left_alone() {
+    let (mut h, _) = open(&cast(&["Anna", "Ben", "Hanna", "Cleo"]), CAST);
+    cursor(&mut h, &cast_key(), 1, 0);
+    key(&mut h, Key::A, Modifiers::COMMAND);
+    key(&mut h, Key::F, Modifiers::COMMAND);
+    h.input_mut().events.push(egui::Event::Text("ann".into()));
+    settle(&mut h);
+    assert_eq!(shown(&h), [0, 2]);
+    shot(&mut h, "filtered");
+    // Everything was selected; now only what is shown is.
+    key(&mut h, Key::Enter, Modifiers::NONE);
+    settle(&mut h);
+    key(&mut h, Key::Backspace, Modifiers::COMMAND);
+    assert_eq!(names(project(&h)), ["Ben", "Cleo"]);
+    assert!(shown(&h).is_empty());
+    h.get_by_label("No row contains that text.");
+    h.get_by_label("Show as planned").click();
+    settle(&mut h);
+    assert_eq!(shown(&h), [0, 1]);
+}
+
+#[test]
+fn cut_empties_the_rows_and_they_come_back_whole() {
+    let mut p = cast(&["Anna", "Ben", "Cleo"]);
+    p.cast[0].short = "AN".into();
+    let (mut h, _) = open(&p, CAST);
+    cursor(&mut h, &cast_key(), 0, 1);
+    h.input_mut().events.push(egui::Event::Cut);
+    settle(&mut h);
+    assert_eq!(names(project(&h)), ["", "Ben", "Cleo"]);
+    assert_eq!(project(&h).cast[0].short, "");
+    // The cursor is on "Short"; the row still goes in from its first column.
+    cursor(&mut h, &cast_key(), 2, 1);
+    h.input_mut()
+        .events
+        .push(egui::Event::Paste("Anna\tAN\t\t\t\t".into()));
+    settle(&mut h);
+    assert_eq!(names(project(&h)), ["", "Ben", "Anna"]);
+    assert_eq!(project(&h).cast[2].short, "AN");
+}

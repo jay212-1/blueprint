@@ -2,7 +2,7 @@
 //! data lists (cast, roles, scenes, transmitters, capsules, locations).
 
 use crate::app::App;
-use crate::table::{self, Action, TableView};
+use crate::table::{self, Action, TableState, TableView};
 use crate::theme;
 use crate::ui_buttons::{button, Icon};
 use crate::ui_kit::sp;
@@ -12,7 +12,7 @@ use bp_core::sheet::Sheet;
 
 /// How every table is edited (behind the info symbol of its page).
 pub(crate) const TABLE_HELP: &str =
-    "Enter edits · Tab moves on · Cmd/Ctrl+C / V copies and pastes rows from Excel or Numbers · Cmd/Ctrl+Enter adds a row, Cmd/Ctrl+Backspace deletes the selected ones · drag the row number to reorder";
+    "Enter edits · Tab moves on · Cmd/Ctrl+C / X / V copies, cuts and pastes rows, also from Excel or Numbers · a click on a column's head sorts, Cmd/Ctrl+F filters · Cmd/Ctrl+Enter adds a row, Cmd/Ctrl+Backspace deletes the selected ones · drag the row number to reorder";
 
 /// A text field of the production data.
 type MetaField = fn(&mut Meta) -> &mut String;
@@ -169,8 +169,15 @@ impl App {
         let mut actions = Vec::new();
         let editable = grid.editable_rows();
         let selected = state.selected.len();
+        let find = ui.input_mut(|i| {
+            i.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::F,
+            ))
+        }) && ui.memory(|m| m.top_modal_layer().is_none());
         let cursor = state.cursor.0;
         let mut tool = None;
+        let mut back = false;
         // Tables worked out from others have their export in the page head.
         if add.is_some() {
             ui.horizontal(|ui| {
@@ -193,6 +200,7 @@ impl App {
                     });
                 }
             }
+            back |= filter_field(ui, state, &key, len, find);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if csv_button(ui, len > 0) {
                     tool = Some(false);
@@ -207,6 +215,11 @@ impl App {
                 }
             });
         });
+            ui.add_space(4.0);
+        } else if len > 1 || state.arrange.active() {
+            back = ui
+                .horizontal(|ui| filter_field(ui, state, &key, len, find))
+                .inner;
             ui.add_space(4.0);
         }
         match tool {
@@ -231,6 +244,20 @@ impl App {
         let p = &doc.project;
         let state = self.tables.entry(key.clone()).or_default();
         let columns = grid.columns(p);
+        state.arrange.update(grid, p, &columns, doc.generation);
+        if state.wants_hidden_row() {
+            state.arrange.filter.clear();
+            state.arrange.update(grid, p, &columns, doc.generation);
+        }
+        let order = state.arrange.order();
+        if state.arrange.active() {
+            egui::Panel::bottom(egui::Id::unique(("arranged", &key)))
+                .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 4)))
+                .show_separator_line(false)
+                .show(ui, |ui| {
+                    arranged_line(ui, state, &columns, len, editable, &mut actions)
+                });
+        }
         let people: Vec<String> = p.cast.iter().map(|x| x.name.clone()).collect();
         let text = |r: usize, c: usize| grid.text(p, r, c);
         let color = |r: usize| theme::color(&grid.color(p, r));
@@ -239,6 +266,7 @@ impl App {
             id: egui::Id::unique(("table", &key)),
             columns: &columns,
             rows: len,
+            order: &order,
             text: &text,
             color: &color,
             people: &people,
@@ -247,6 +275,10 @@ impl App {
             rows_editable: grid.editable_rows(),
         };
         actions.extend(table::show(ui, state, &view));
+        // Only now: the key that ended the filter is not one for the table.
+        if back {
+            state.take_focus();
+        }
         for a in actions {
             self.apply(grid, a);
         }
@@ -266,6 +298,8 @@ impl App {
         let key = grid.key();
         let state = self.tables.entry(key.clone()).or_default();
         let mut message = None;
+        let before = doc.generation;
+        let old_len = grid.len(&doc.project);
         match action {
             Action::Set { row, col, value } => {
                 let r = doc.edit(&format!("{key}:{row}:{col}"), |p| {
@@ -274,11 +308,33 @@ impl App {
                 if let Err(e) = r {
                     message = Some(e);
                 }
+                let len = grid.len(&doc.project);
+                state.arrange.changed(before, doc.generation, old_len, len);
             }
-            Action::Paste { row, col, text } => {
+            Action::Clear { rows } => {
                 doc.seal();
-                let (rows, errors) = doc.edit("paste", |p| grid::paste(grid, p, row, col, &text));
+                doc.edit("cut", |p| grid::clear(grid, p, &rows));
                 doc.seal();
+                let len = grid.len(&doc.project);
+                state.arrange.changed(before, doc.generation, old_len, len);
+            }
+            Action::Reorder { order } => {
+                if !grid.editable_rows() {
+                    return;
+                }
+                doc.seal();
+                doc.edit("order", |p| grid::reorder(grid, p, &order));
+                doc.seal();
+                state.arrange.sort = None;
+                state.select(&[0]);
+            }
+            Action::Paste { rows, col, text } => {
+                doc.seal();
+                let (rows, errors) =
+                    doc.edit("paste", |p| grid::paste_rows(grid, p, &rows, col, &text));
+                doc.seal();
+                let len = grid.len(&doc.project);
+                state.arrange.changed(before, doc.generation, old_len, len);
                 state.select(&rows);
                 if !errors.is_empty() {
                     let more = if errors.len() > 3 {
@@ -299,6 +355,10 @@ impl App {
                 doc.seal();
                 let row = doc.edit("insert", |p| grid.insert(p, at));
                 doc.seal();
+                let (now, len) = (doc.generation, grid.len(&doc.project));
+                state
+                    .arrange
+                    .inserted(before, now, len, row, state.cursor.0);
                 // The first empty text (a number or a type is there already).
                 let p = &doc.project;
                 let cols = grid.columns(p);
@@ -314,15 +374,25 @@ impl App {
                 if !grid.editable_rows() {
                     return;
                 }
+                // The cursor stays at the same place of what is shown.
+                let shown = state.arrange.order();
+                let place = shown.iter().position(|r| rows.contains(r)).unwrap_or(0);
                 doc.seal();
                 doc.edit("delete", |p| grid.remove(p, &rows));
                 doc.seal();
-                let first = rows.iter().min().copied().unwrap_or(0);
                 let len = grid.len(&doc.project);
-                if len > 0 {
-                    state.select(&[first.min(len - 1)]);
+                state.arrange.removed(before, doc.generation, len, &rows);
+                let order = state.arrange.order();
+                if !state.arrange.active() {
+                    let first = rows.iter().min().copied().unwrap_or(0);
+                    match len {
+                        0 => state.select(&[]),
+                        n => state.select(&[first.min(n - 1)]),
+                    }
+                } else if let Some(r) = order.get(place).or(order.last()) {
+                    state.select(&[*r]);
                 } else {
-                    state.select(&[]);
+                    state.selected.clear();
                 }
             }
             Action::Move { rows, to } => {
@@ -346,4 +416,91 @@ pub(crate) fn csv_button(ui: &mut egui::Ui, enabled: bool) -> bool {
     ui.add_enabled(enabled, button(Icon::Export, "Export CSV…").quiet().small())
         .on_hover_text("The table as a CSV file for Excel, Numbers or another program")
         .clicked()
+}
+
+/// The text the rows must contain. Cmd/Ctrl+F goes there, Enter back to the
+/// table, Escape shows all rows again. True when the table gets the keys back.
+fn filter_field(
+    ui: &mut egui::Ui,
+    state: &mut TableState,
+    key: &str,
+    len: usize,
+    find: bool,
+) -> bool {
+    if len < 2 && !state.arrange.active() {
+        return false;
+    }
+    let id = egui::Id::unique(("filter", key));
+    let r = ui
+        .add(
+            egui::TextEdit::singleline(&mut state.arrange.filter)
+                .id(id)
+                .hint_text("Filter…")
+                .desired_width(140.0),
+        )
+        .on_hover_text(
+            "Show only the rows with this text (Cmd/Ctrl+F). Several words: all of them.",
+        );
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Filter"));
+    if find {
+        r.request_focus();
+    }
+    if r.lost_focus() {
+        let (esc, enter) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Escape),
+                i.key_pressed(egui::Key::Enter),
+            )
+        });
+        if esc {
+            state.arrange.filter.clear();
+        }
+        return esc || enter;
+    }
+    false
+}
+
+/// Under a sorted or filtered table: what is shown, and the way back.
+fn arranged_line(
+    ui: &mut egui::Ui,
+    state: &mut TableState,
+    columns: &[bp_core::grid::Column],
+    len: usize,
+    editable: bool,
+    actions: &mut Vec<Action>,
+) {
+    ui.horizontal(|ui| {
+        let a = &mut state.arrange;
+        let mut text = Vec::new();
+        if a.filtered() {
+            text.push(format!("{} of {len} rows", a.order().len()));
+        }
+        if let Some((c, down)) = a.sort {
+            let title = columns.get(c).map_or("", |c| c.title.as_str());
+            let way = if down { ", downwards" } else { "" };
+            text.push(format!("sorted by {title}{way}"));
+        }
+        ui.label(crate::ui_kit::meta(text.join(" · ")));
+        if ui
+            .add(button(Icon::Close, "Show as planned").quiet().small())
+            .on_hover_text("All rows in their own order")
+            .clicked()
+        {
+            a.clear();
+        }
+        if a.sort.is_some()
+            && !a.filtered()
+            && editable
+            && ui
+                .add(button(Icon::Check, "Keep this order").quiet().small())
+                .on_hover_text(
+                    "The project takes over this order, also for printing (can be undone)",
+                )
+                .clicked()
+        {
+            actions.push(Action::Reorder {
+                order: a.order().to_vec(),
+            });
+        }
+    });
 }

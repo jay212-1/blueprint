@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+
+- **Sorting:** a click on the head of a column sorts the table by it, a second one turns it round, a third
+  shows the plan's own order again. Numbers, times and "TX 2" / "TX 10" are sorted by what they mean, empty
+  cells come last. It is only the view; "Keep this order" makes it the order of the project (can be undone).
+- **Filter:** every table has a filter field (Cmd/Ctrl+F) that shows only the rows with that text. Rows that
+  are hidden are never selected, deleted or pasted over.
+- **Cut:** Cmd/Ctrl+X empties the selected rows as well as copying them. Before, it only copied.
+- **Paste:** whole rows go in as whole rows, wherever the cursor is. Before, they started at the cursor's
+  column and everything was shifted.
+
 ## 1.2.0
 
 The big check: every page was gone through for faults, and the window got the suite's new buttons.

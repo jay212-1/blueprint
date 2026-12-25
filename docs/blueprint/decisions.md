@@ -58,3 +58,6 @@
 - 2026-12-24: Checks und „Print / PDF“ stehen oben in der Seitenleiste; Tabellen ohne eigene Zeilen haben „Export CSV…“ im Seitenkopf; im Bühnenplan stehen die Symbole neben der Bühne.
 - 2026-12-24: Ein ungespeichertes Projekt ohne Namen wird beim Start beiseite gelegt (`untitled-<Zeit>.blueprint.autosave`) und bleibt, bis es wiederhergestellt oder mit „Discard…“ verworfen wird.
 - 2026-12-24: Beim Laden werden doppelte oder fehlende IDs neu vergeben und unbrauchbare Bühnenmaße auf Grenzen gesetzt (höchstens 500 m, Raster mindestens 0,05 m); Dauern gelten bis 1000 Stunden.
+- 2026-12-25: Sortieren und Filtern ändern nur die Ansicht; Druck, CSV-Export und Projektdatei behalten die Reihenfolge des Plans, bis man „Keep this order“ klickt. Während man tippt, bleibt die Reihenfolge stehen, damit keine Zeile unter dem Cursor wegspringt.
+- 2026-12-25: Cmd/Ctrl+X leert die Zeilen, löscht sie aber nicht: Verknüpfungen (Besetzung, Sender) hängen an der Zeile. Zeilen verschiebt man an der Zeilennummer, gelöscht wird mit Cmd/Ctrl+Backspace.
+- 2026-12-25: Hat der eingefügte Text genau so viele Spalten wie die Tabelle, gilt er als ganze Zeilen und beginnt in der ersten Spalte.

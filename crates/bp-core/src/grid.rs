@@ -3,7 +3,9 @@
 //! (`mic_grid.rs` …) implement [`Grid`]; copy and paste (TSV, as Excel and
 //! Numbers use it) work the same for all of them.
 
-use crate::model::Project;
+use crate::model::{Project, COLORS};
+use crate::time::{parse_duration, parse_number};
+use std::cmp::Ordering;
 
 /// What a column holds (decides the editor and the parsing).
 #[derive(Clone, Debug, PartialEq)]
@@ -106,21 +108,36 @@ pub fn paste(
     column: usize,
     tsv: &str,
 ) -> (Vec<usize>, Vec<String>) {
+    let rows: Vec<usize> = (row..g.len(p)).collect();
+    paste_rows(g, p, &rows, column, tsv)
+}
+
+/// Like [`paste`], into these rows from top to bottom (a table that is
+/// sorted or filtered); what is left over is added at the end.
+pub fn paste_rows(
+    g: &dyn Grid,
+    p: &mut Project,
+    rows: &[usize],
+    column: usize,
+    tsv: &str,
+) -> (Vec<usize>, Vec<String>) {
     let grid = parse_tsv(tsv);
     let cols = g.columns(p);
+    // Whole rows (as copying gives them) go in as whole rows, wherever the
+    // cursor is.
+    let whole = cols.len() > 1 && grid.iter().all(|r| r.len() == cols.len());
+    let column = if whole { 0 } else { column };
     let mut touched = Vec::new();
     let mut errors = Vec::new();
     for (i, cells) in grid.iter().enumerate() {
-        let r = row + i;
-        if g.len(p) <= r {
-            if !g.editable_rows() {
-                break;
-            }
-            while g.len(p) <= r {
+        let r = match rows.get(i) {
+            Some(r) => *r,
+            None if g.editable_rows() => {
                 let n = g.len(p);
-                g.insert(p, n);
+                g.insert(p, n)
             }
-        }
+            None => break,
+        };
         touched.push(r);
         for (j, cell) in cells.iter().enumerate() {
             let c = column + j;
@@ -134,6 +151,117 @@ pub fn paste(
         }
     }
     (touched, errors)
+}
+
+/// Empty every cell of these rows (cut). What cannot be empty stays.
+pub fn clear(g: &dyn Grid, p: &mut Project, rows: &[usize]) {
+    let cols = g.columns(p);
+    for r in rows {
+        for (c, _) in cols
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind != ColKind::Fixed)
+        {
+            if *r < g.len(p) && !g.text(p, *r, c).is_empty() {
+                let _ = g.set(p, *r, c, "");
+            }
+        }
+    }
+}
+
+/// The rows that contain every word of `filter`, in the order of a column
+/// (`sort`: the column, and whether from the largest to the smallest). Empty
+/// cells come last either way, equal ones stay in the project's order.
+pub fn arrange(g: &dyn Grid, p: &Project, sort: Option<(usize, bool)>, filter: &str) -> Vec<usize> {
+    let cols = g.columns(p);
+    let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    let mut rows: Vec<usize> = (0..g.len(p))
+        .filter(|r| {
+            words.is_empty() || {
+                let cells: Vec<String> = (0..cols.len())
+                    .map(|c| g.text(p, *r, c).to_lowercase())
+                    .collect();
+                words.iter().all(|w| cells.iter().any(|c| c.contains(w)))
+            }
+        })
+        .collect();
+    if let Some((c, down)) = sort {
+        if let Some(kind) = cols.get(c).map(|c| &c.kind) {
+            let mut keyed: Vec<(String, usize)> = rows
+                .into_iter()
+                .map(|r| (g.text(p, r, c).trim().to_lowercase(), r))
+                .collect();
+            keyed.sort_by(|(a, _), (b, _)| {
+                let o = compare(kind, a, b);
+                match a.is_empty() || b.is_empty() {
+                    true => a.is_empty().cmp(&b.is_empty()),
+                    false if down => o.reverse(),
+                    false => o,
+                }
+            });
+            rows = keyed.into_iter().map(|(_, r)| r).collect();
+        }
+    }
+    rows
+}
+
+/// Bring the rows into this order for good.
+pub fn reorder(g: &dyn Grid, p: &mut Project, order: &[usize]) {
+    let mut now: Vec<usize> = (0..g.len(p)).collect();
+    for (to, want) in order.iter().enumerate() {
+        if let Some(from) = now.iter().position(|r| r == want).filter(|f| *f != to) {
+            g.move_rows(p, &[from], to);
+            let r = now.remove(from);
+            now.insert(to.min(now.len()), r);
+        }
+    }
+}
+
+/// Two texts of a column (lower case) by what they mean.
+fn compare(kind: &ColKind, a: &str, b: &str) -> Ordering {
+    let by = |f: &dyn Fn(&str) -> Option<f64>| match (f(a), f(b)) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        // What cannot be read comes after the rest.
+        (x, y) => x.is_none().cmp(&y.is_none()),
+    };
+    let place = |list: &[String]| {
+        let at = |t: &str| list.iter().position(|c| c.to_lowercase() == t);
+        by(&|t| at(t).map(|i| i as f64))
+    };
+    let first = match kind {
+        ColKind::Number => by(&parse_number),
+        ColKind::Duration => by(&parse_duration),
+        ColKind::Choice(c) => place(c),
+        ColKind::Color => place(&COLORS.map(str::to_string)),
+        _ => Ordering::Equal,
+    };
+    first.then_with(|| natural(a, b))
+}
+
+/// "tx 2" before "tx 10".
+fn natural(a: &str, b: &str) -> Ordering {
+    let (mut x, mut y) = (a, b);
+    let digits = |t: &str| t.len() - t.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    loop {
+        let (n, m) = (digits(x), digits(y));
+        if n > 0 && m > 0 {
+            let (i, j) = (
+                x[..n].trim_start_matches('0'),
+                y[..m].trim_start_matches('0'),
+            );
+            let o = i.len().cmp(&j.len()).then_with(|| i.cmp(j));
+            if o != Ordering::Equal {
+                return o;
+            }
+            (x, y) = (&x[n..], &y[m..]);
+            continue;
+        }
+        let (mut i, mut j) = (x.chars(), y.chars());
+        match (i.next(), j.next()) {
+            (Some(c), Some(d)) if c == d => (x, y) = (i.as_str(), j.as_str()),
+            (c, d) => return c.cmp(&d).then_with(|| a.cmp(b)),
+        }
+    }
 }
 
 /// Cells to TSV; cells with tabs, line breaks or quotes are quoted (as Excel does).
@@ -200,4 +328,67 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
         rows.push(row);
     }
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sheet::Sheet;
+
+    fn tx(rows: &str) -> Project {
+        let mut p = Project::default();
+        let (_, errors) = paste(&Sheet::Transmitters, &mut p, 0, 0, rows);
+        assert!(errors.is_empty(), "{errors:?}");
+        p
+    }
+    fn names(p: &Project, rows: &[usize]) -> Vec<String> {
+        rows.iter()
+            .map(|r| Sheet::Transmitters.text(p, *r, 1))
+            .collect()
+    }
+
+    #[test]
+    fn rows_are_sorted_by_what_a_column_means() {
+        let g = Sheet::Transmitters;
+        let p = tx("10\tTx 10\t\t\t518.25\n2\tTx 2\t\t\t1785.5\n\tspare\n1\ttx 1\t\t\t518.2");
+        let by = |c, down| names(&p, &arrange(&g, &p, Some((c, down)), ""));
+        assert_eq!(by(0, false), ["tx 1", "Tx 2", "Tx 10", "spare"]);
+        assert_eq!(by(0, true), ["Tx 10", "Tx 2", "tx 1", "spare"]);
+        assert_eq!(by(1, false), ["spare", "tx 1", "Tx 2", "Tx 10"]);
+        assert_eq!(by(4, false), ["tx 1", "Tx 10", "Tx 2", "spare"]);
+        assert_eq!(
+            names(&p, &arrange(&g, &p, None, "TX 518")),
+            ["Tx 10", "tx 1"]
+        );
+        assert!(arrange(&g, &p, Some((0, false)), "nobody").is_empty());
+        assert_eq!(natural("a", "a"), Ordering::Equal);
+        assert_eq!(natural("ä2", "ä10"), Ordering::Less);
+    }
+
+    #[test]
+    fn a_sorted_order_can_be_kept() {
+        let g = Sheet::Transmitters;
+        let mut p = tx("3\tc\n1\ta\n4\td\n2\tb");
+        let order = arrange(&g, &p, Some((0, false)), "");
+        reorder(&g, &mut p, &order);
+        assert_eq!(names(&p, &[0, 1, 2, 3]), ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn whole_rows_are_pasted_as_whole_rows() {
+        let g = Sheet::Transmitters;
+        let mut p = tx("1\ta\n2\tb\n3\tc");
+        let text = copy(&g, &p, &[0]);
+        // The cursor is on "Name" of the last row.
+        paste(&g, &mut p, 2, 1, &text);
+        assert_eq!(names(&p, &[0, 1, 2]), ["a", "b", "a"]);
+        assert_eq!(g.text(&p, 2, 0), "1");
+        // Single cells still go where the cursor is, into the rows shown.
+        let (rows, _) = paste_rows(&g, &mut p, &[2, 0], 1, "x\ny\nz");
+        assert_eq!(rows, [2, 0, 3]);
+        assert_eq!(names(&p, &[0, 1, 2, 3]), ["y", "b", "x", "z"]);
+        clear(&g, &mut p, &[1]);
+        assert_eq!(names(&p, &[0, 1, 2, 3]), ["y", "", "x", "z"]);
+        assert_eq!(g.text(&p, 1, 0), "");
+    }
 }

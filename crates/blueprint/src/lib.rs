@@ -12,6 +12,7 @@ mod app_print;
 mod app_setlist;
 pub mod app_stage;
 mod app_start;
+pub mod arrange;
 mod open_files;
 pub mod settings;
 pub mod table;
