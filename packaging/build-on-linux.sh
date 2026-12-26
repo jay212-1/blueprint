@@ -23,8 +23,22 @@ else
   [ -n "$key" ] && mkdir -p target/.tested && touch "target/.tested/$key"
 fi
 
-ui_run "Linux-Programm" cargo build --release --locked
-BIN=target/release/blueprint
+# Linux: built against an old glibc (cargo-zigbuild), so the program also runs on
+# distributions older than this Arch PC (Ubuntu from 20.04 on). A plain cargo build links
+# against the newest glibc here, and the result refuses to start anywhere older.
+GLIBC_MIN=${GLIBC_MIN:-2.31}
+LINUX_OUT=target/x86_64-unknown-linux-gnu/release
+ui_run "Linux-Programm (glibc $GLIBC_MIN)" cargo zigbuild --release --locked --target "x86_64-unknown-linux-gnu.$GLIBC_MIN"
+glibc_check() {
+  local newest f
+  for f in "$@"; do
+    newest=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -n 1)
+    [ "$(printf '%s\n%s\n' "$newest" "$GLIBC_MIN" | sort -V | tail -n 1)" = "$GLIBC_MIN" ] ||
+      { echo "$f needs glibc $newest, allowed is $GLIBC_MIN"; return 1; }
+  done
+}
+BIN=$LINUX_OUT/blueprint
+ui_run "Linux-Programm läuft ab glibc $GLIBC_MIN" glibc_check "$BIN"
 KEY="$V-$(ui_fingerprint "$BIN")"
 NAME="blueprint-$V-linux-x86_64"
 TAR="dist/$NAME.tar.gz"
