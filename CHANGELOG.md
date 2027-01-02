@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Windows: the installer does not open Blueprint afterwards when Showtime Suite asks it not to (`/START=0`).
+
 ## 1.4.0
 
 - **Desk files:** Patch > Desk file (or "Export desk file…" on the input and output patch) writes channel, bus and
