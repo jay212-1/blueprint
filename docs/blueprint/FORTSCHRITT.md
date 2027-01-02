@@ -189,3 +189,10 @@ Suite wandert (damit Show Master es direkt liest), entscheiden wir noch.
 
 - Tabellen: Sortieren per Klick auf den Spaltenkopf, Filterfeld (Cmd/Ctrl+F), „Keep this order“,
   Ausschneiden, ganze Zeilen werden als ganze Zeilen eingefügt.
+
+## 1.4.0 (2027-01-02)
+
+- Pultdateien („Patch › Desk file“): Snippet für X32/M32 (`.snp`) und WING (`.snip`) mit Namen, Farben,
+  Bus- und Matrixnamen, auf Wunsch Eingangspatch, 48V und DCAs einer Szene; Vorschau aller Werte mit
+  Warnungen. Formate, Quellen und wie sicher das ist: `desk-files.md`.
+- **Offen:** Test an echten Pulten (Reihenfolge dafür in `desk-files.md`).

@@ -916,8 +916,9 @@ mod tests {
         // Between two different wearers (a swap) nothing is marked.
         for s in &v.swaps {
             let ci = v.column_of(s.tx).unwrap();
-            for row in s.after + 1..s.before {
-                assert!(v.off[row][ci].is_none());
+            let between = v.off.iter().take(s.before).skip(s.after + 1);
+            for row in between {
+                assert!(row[ci].is_none());
             }
         }
     }

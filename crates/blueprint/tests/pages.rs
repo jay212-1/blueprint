@@ -152,6 +152,21 @@ fn every_page_and_dialog_fits() {
             settle(&mut h);
             check(&mut h, &tag(&name), true, &mut problems);
         }
+        // The desk file: as it opens, and with everything switched on.
+        h.state_mut().page = Page::DeskFile;
+        settle(&mut h);
+        check(&mut h, &tag("desk-file"), true, &mut problems);
+        let desk = h.state_mut().desk.setup.as_mut().unwrap();
+        desk.parts.sources = true;
+        desk.parts.phantom = true;
+        settle(&mut h);
+        check(&mut h, &tag("desk-file-all"), true, &mut problems);
+        // Only the table may scroll sideways: the warnings are read in full.
+        let right = h.ctx.content_rect().right() - 12.0;
+        for text in ["Not tried on a real desk", "also go to MON", "48V goes ON"] {
+            let r = h.get_by_label_contains(text).rect();
+            assert!(r.right() <= right, "{text}: {r:?}, window to {right}");
+        }
         // Every kind of plan, still empty.
         for t in PlanType::ALL {
             if let Some(id) = h.state_mut().new_plan(t) {

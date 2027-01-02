@@ -35,6 +35,8 @@ pub enum Page {
     Songs,
     Setlist(Id),
     Patch(bp_core::patch_grid::PatchSheet),
+    /// Names, colours and the patch as a file for the desk.
+    DeskFile,
     Plan(Id),
 }
 
@@ -102,6 +104,7 @@ pub struct App {
     /// Transmitter out and spare chosen in the spare panel.
     pub(crate) spare_pick: (Option<Id>, Option<Id>),
     pub print: crate::app_print::PrintState,
+    pub desk: crate::app_desk::DeskState,
     /// The table shown for plans with two of them.
     pub(crate) plan_part: HashMap<Id, bp_core::plan_grid::Part>,
     pub stage: crate::app_stage::StageState,
@@ -139,6 +142,7 @@ impl App {
             patch_cache: None,
             spare_pick: (None, None),
             print: Default::default(),
+            desk: Default::default(),
             plan_part: HashMap::new(),
             stage: Default::default(),
             import: None,
@@ -248,6 +252,7 @@ impl App {
         self.stage = Default::default();
         self.spare_pick = (None, None);
         self.print.new_project();
+        self.desk = Default::default();
         self.last_autosave = Instant::now();
     }
 
@@ -414,7 +419,7 @@ impl App {
                     self.commit_in(&PlanGrid { plan, part }, focus);
                 }
             }
-            Page::Production | Page::Checks | Page::Print => {}
+            Page::Production | Page::Checks | Page::Print | Page::DeskFile => {}
         }
         // Whatever is left belongs to a table that is not shown.
         for t in self.tables.values_mut() {
@@ -653,6 +658,7 @@ impl App {
                     Page::Songs => self.songs_page(ui),
                     Page::Setlist(id) => self.setlist_page(ui, id),
                     Page::Patch(s) => self.patch_page(ui, s),
+                    Page::DeskFile => self.desk_page(ui),
                     Page::Plan(id) => self.plan_page(ui, id),
                 });
         }
@@ -855,6 +861,7 @@ impl App {
         for s in PatchSheet::ALL {
             item(ui, Page::Patch(s), patch_icon(s), s.title(), None);
         }
+        item(ui, Page::DeskFile, Icon::Save, "Desk file", None);
         theme::group(ui, "Setlists");
         item(
             ui,

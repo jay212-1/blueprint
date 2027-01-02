@@ -557,6 +557,76 @@ fn patch_pages_and_checks() {
 }
 
 #[test]
+fn desk_file_from_the_patch() {
+    use bp_core::desk::{DeskType, Parts, Socket};
+    let mut h = harness();
+    // Without a desk the page says what is missing.
+    new_project(&mut h, "Empty");
+    h.state_mut().page = Page::DeskFile;
+    settle(&mut h);
+    h.get_by_label_contains("There is no desk in the plan");
+
+    h.get_by_label("File").click();
+    settle(&mut h);
+    h.state_mut().doc.as_mut().unwrap().dirty = false;
+    h.state_mut().open_demo_band();
+    settle(&mut h);
+    h.get_by_label("Input patch").click();
+    settle(&mut h);
+    h.get_by_label("Export desk file…").click();
+    settle(&mut h);
+    assert_eq!(h.state().page, Page::DeskFile);
+    h.get_by_label_contains("Not tried on a real desk yet");
+    let setup = |h: &Harness<'static, App>| h.state().desk.setup.clone().unwrap();
+    // Nothing one can hear unless it is asked for.
+    assert_eq!(setup(&h).parts, Parts::default());
+    shot(&mut h, "desk-names");
+
+    h.get_by_label("Input patch (sources)").click();
+    settle(&mut h);
+    h.get_by_label("48V on where the plan says so").click();
+    settle(&mut h);
+    assert!(setup(&h).parts.sources && setup(&h).parts.phantom);
+    h.get_by_label_contains("Choose where \"Dante A\" is plugged in");
+    let dante = project(&h).patch.links[1].id;
+    h.state_mut()
+        .desk
+        .setup
+        .as_mut()
+        .unwrap()
+        .plugs
+        .entry(dante)
+        .or_default()
+        .socket = Some(Socket::A);
+    settle(&mut h);
+    h.get_by_label_contains("48V goes ON at");
+    shot(&mut h, "desk-all");
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("foh.snp");
+    assert!(h.state_mut().export_desk_file(&file));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with("#4.0# \""), "{text}");
+    assert!(text.contains("/headamp/000/phantom ON\n"), "{text}");
+
+    h.get_by_label("WING").click();
+    settle(&mut h);
+    assert_eq!(setup(&h).ty, DeskType::Wing);
+    shot(&mut h, "desk-wing");
+    let file = dir.path().join("foh.snip");
+    assert!(h.state_mut().export_desk_file(&file));
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(v["ae_data"]["ch"]["1"]["name"], "Kick in");
+
+    // The other desk starts with its own, harmless setup.
+    h.get_by_label("MON").click();
+    settle(&mut h);
+    assert_eq!(setup(&h).parts, Parts::default());
+    // Nothing of the project was changed by all this.
+    assert!(!h.state().doc.as_ref().unwrap().dirty);
+}
+
+#[test]
 fn choice_menu_button_stays_when_the_pointer_moves_onto_it() {
     use bp_core::patch_grid::PatchSheet;
     let mut h = harness();

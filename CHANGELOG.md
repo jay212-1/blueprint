@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- **Desk files:** Patch > Desk file (or "Export desk file…" on the input and output patch) writes channel, bus and
+  matrix names and colours for a Behringer X32 / Midas M32 or WING, so nobody has to type them at the desk. If
+  you want, also the input patch, 48V where the plan says so and the DCAs of a scene.
+- The file is a snippet: it holds only what the preview lists. Faders, mutes, EQ, gains and sends are never in it.
+  Names that are too long for the desk or have accents are changed, and shown as they will be on the desk. Double
+  channels, channels the desk does not have and lines whose socket is not clear are listed and left out.
+- **Not tried on a real desk yet.** Save the desk's current state first. Sources and limits:
+  `docs/blueprint/desk-files.md`.
+
 ## 1.3.1
 
 - **Linux:** runs on Ubuntu 22.04 and newer (and other distributions from glibc 2.31 on), not only on the newest

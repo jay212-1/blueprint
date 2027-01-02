@@ -3,6 +3,7 @@
 //! master data. No user interface, no printing.
 
 pub mod demo;
+pub mod desk;
 pub mod document;
 pub mod exchange;
 pub mod grid;

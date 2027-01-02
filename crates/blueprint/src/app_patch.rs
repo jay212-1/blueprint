@@ -35,15 +35,29 @@ impl App {
         // The counted list has no rows to add: its export is in the head.
         let counted = sheet.noun().is_none();
         let filled = self.doc.as_ref().is_some_and(|d| grid.len(&d.project) > 0);
-        let mut csv = false;
+        let (mut csv, mut to_desk) = (false, false);
         theme::page_head(
             ui,
             crate::app::patch_icon(sheet),
             sheet.title(),
             "",
             sheet.help(),
-            |ui| csv = counted && csv_button(ui, filled),
+            |ui| {
+                csv = counted && csv_button(ui, filled);
+                if matches!(sheet, PatchSheet::Inputs | PatchSheet::Outputs) {
+                    to_desk = ui
+                        .add_enabled(
+                            filled,
+                            button(Icon::Save, "Export desk file…").quiet().small(),
+                        )
+                        .on_hover_text("Channel names, colours and the patch as a file for an X32, M32 or WING")
+                        .clicked();
+                }
+            },
         );
+        if to_desk {
+            self.page = Page::DeskFile;
+        }
         if csv {
             self.save_csv(&grid);
         }

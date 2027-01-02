@@ -48,7 +48,8 @@ Showtime Suite installs, updates and starts the others; its catalog is `showtime
   problems; `mic_grid.rs` shows it as tables; `grid.rs` is the table interface all lists share;
   `demo.rs` the demo musical and the demo band show. `setlist.rs` – song library, setlists, times
   (`timing`) and their tables. `patch.rs` – devices, lines, inputs with splits, outputs, signal
-  paths, checks, cable and stand list; `patch_grid.rs` its tables. `plans.rs` – the other plans
+  paths, checks, cable and stand list; `patch_grid.rs` its tables. `desk.rs` – snippets for X32 / M32
+  and WING (`docs/blueprint/desk-files.md`). `plans.rs` – the other plans
   (run of show, contacts, packing list, intercom, free tables), `stage.rs` – the stage plot and its
   symbols as shapes, `plan_grid.rs` their tables. `import.rs` – reading CSV / TSV / spreadsheets
   into any table and CSV export; `exchange.rs` – the suite exchange file
